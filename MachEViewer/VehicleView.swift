@@ -1,0 +1,59 @@
+import simd
+
+/// The sides of the car the buttons can turn to face the camera.
+enum VehicleView: String, CaseIterable, Identifiable {
+    case front, rear, driverSide, passengerSide, chargePort
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .front: "Front"
+        case .rear: "Rear"
+        case .driverSide: "Driver Side"
+        case .passengerSide: "Passenger Side"
+        case .chargePort: "Charge Port"
+        }
+    }
+
+    /// How to frame a car of this size. The charge port needs more room with a plug in it.
+    func pose(size: SIMD3<Float>, isCharging: Bool) -> Pose {
+        let half = size / 2
+        let middle = SIMD3<Float>(0, half.y, 0)
+        switch self {
+        case .front: return Pose(yaw: 0, focus: middle, halfWidth: half.x * 1.06, depth: half.z)
+        case .rear: return Pose(yaw: .pi, focus: middle, halfWidth: half.x * 1.06, depth: half.z)
+        case .driverSide: return Pose(yaw: -.pi / 2, focus: middle, halfWidth: half.z * 1.05, depth: half.x)
+        case .passengerSide: return Pose(yaw: .pi / 2, focus: middle, halfWidth: half.z * 1.05, depth: half.x)
+        case .chargePort:
+            return Pose(
+                yaw: -.pi / 2 + (isCharging ? 0.45 : 0.15), focus: ChargePort.position,
+                halfWidth: isCharging ? 0.62 : 0.36, halfHeight: 0.36, depth: 0.1)
+        }
+    }
+}
+
+/// How the car is turned and framed.
+struct Pose {
+    /// Rotation about the vertical axis. At 0 the nose faces the camera.
+    var yaw: Float
+    /// How far the camera looks down on the car.
+    var pitch: Float = 0.12
+    /// The point on the car, in the car's own coordinates, that sits in the centre of the view.
+    var focus: SIMD3<Float>
+    /// What has to fit in view around the focus point, in metres. `depth` is how far the car
+    /// extends from the focus point toward the camera.
+    var halfWidth: Float
+    var halfHeight: Float = 1.0
+    var depth: Float
+
+    /// The three-quarter view shown at launch and while dragging. While the car charges it takes in
+    /// the charger too.
+    static func threeQuarter(yaw: Float = -0.65, size: SIMD3<Float>, isCharging: Bool = false) -> Pose {
+        let extra: Float = isCharging ? 0.6 : 0
+        return Pose(yaw: yaw, pitch: 0.17, focus: [0, size.y / 2, extra], halfWidth: size.z / 2 + extra, halfHeight: 1.2, depth: 1.5)
+    }
+
+    /// The charger, the cord and the front of the car, from the driver's side.
+    static let charging = Pose(yaw: -1.25, pitch: 0.16, focus: [1.3, 0.85, 2.1], halfWidth: 1.75, halfHeight: 1.2, depth: 0.6)
+}
