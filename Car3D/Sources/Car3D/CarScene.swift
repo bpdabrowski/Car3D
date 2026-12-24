@@ -23,11 +23,13 @@ final class CarScene {
 
     /// The pressures beside the tires, if they are to be shown.
     private(set) var tires: TirePressures?
+    /// The signs around the car.
+    private(set) var warnings: [CarWarning] = []
 
     @ObservationIgnored var reduceMotion = false
     @ObservationIgnored var viewportSize = CGSize(width: 1, height: 1) {
-        // The labels take up more or less of the view now.
-        didSet { if tires != nil, selection != nil { turnToSelection() } }
+        // The labels and signs take up more or less of the view now.
+        didSet { if tires != nil || !warnings.isEmpty, viewportSize != oldValue { fitToView() } }
     }
 
     @ObservationIgnored private let turntable = Entity()
@@ -92,6 +94,8 @@ final class CarScene {
 
         updateLights()
         if let tires { try car.tires.show(tires) }
+        car.warnings.bannersOpen = bannersOpen
+        car.warnings.show(warnings)
         settle()
         applyPose()
         updates = content.subscribe(to: SceneEvents.Update.self) { [weak self] event in
@@ -114,6 +118,7 @@ final class CarScene {
         plug = carried
         flow = Spring(charge == .charging ? 1 : 0)
         tirePresence = Spring(tires == nil ? 0 : 1)
+        car?.warnings.settle()
     }
 
     private func updateLights() {
@@ -199,6 +204,23 @@ final class CarScene {
         }
     }
 
+    // MARK: Warnings
+
+    /// Whether the app does something when the user taps the banner of a warning.
+    var bannersOpen = false {
+        didSet { car?.warnings.bannersOpen = bannersOpen }
+    }
+
+    /// Returns the warning whose banner is there, if any. Otherwise it opens or closes banners.
+    func tap(at point: CGPoint) -> CarWarning? { car?.warnings.tap(at: point) }
+
+    /// The camera stays where it is, and only makes room for the signs.
+    func setWarnings(_ new: [CarWarning]) {
+        warnings = new
+        car?.warnings.show(new)
+        fitToView()
+    }
+
     // MARK: Turning the car
 
     /// Nil goes back to the default view.
@@ -224,7 +246,7 @@ final class CarScene {
             selection = nil
             isFramingCharger = false
         }
-        target = .threeQuarter(yaw: dragStartYaw! + Float(points) * 0.008, size: size, hasCharger: hasCharger)
+        target = .threeQuarter(yaw: dragStartYaw! + Float(points) * 0.008, size: size, hasCharger: hasCharger, signs: signRoom)
     }
 
     func endDrag() { dragStartYaw = nil }
@@ -233,12 +255,12 @@ final class CarScene {
     private func turnToSelection() {
         guard car != nil else { return }
         if let selection {
-            turn(to: selection.pose(size: size, hasCharger: hasCharger, isPluggedIn: isPluggedIn, labelWidth: labelWidth))
+            turn(to: selection.pose(size: size, hasCharger: hasCharger, isPluggedIn: isPluggedIn, labelWidth: labelWidth, signs: signRoom))
         } else if isFramingCharger, hasCharger {
             turn(to: .charging)
         } else {
             // Coming back from the charger, or from a free spin, which keeps its angle.
-            turn(to: .threeQuarter(yaw: isFramingCharger ? Pose.threeQuarter(size: size).yaw : target.yaw, size: size, hasCharger: hasCharger))
+            turn(to: .threeQuarter(yaw: isFramingCharger ? Pose.threeQuarter(size: size).yaw : target.yaw, size: size, hasCharger: hasCharger, signs: signRoom))
         }
     }
 
@@ -246,6 +268,15 @@ final class CarScene {
     private var labelWidth: Float {
         guard let car, tires != nil else { return 0 }
         return car.tires.labelWidth / Float(max(viewportSize.width, 1))
+    }
+
+    private var signRoom: SignRoom? { car?.warnings.room(in: viewportSize) }
+
+    /// Frames the same view again, after something changed about what has to fit in it.
+    private func fitToView() {
+        // A drag does this itself, and a charger that is leaving keeps the camera until it has gone.
+        guard dragStartYaw == nil, hasCharger || !isFramingCharger else { return }
+        turnToSelection()
     }
 
     private func turn(to pose: Pose) {
@@ -269,6 +300,7 @@ final class CarScene {
 
         brightness.move(to: isStarted ? 1 : 0, smoothTime: 0.12, dt: dt)
         tirePresence.move(to: tires == nil ? 0 : 1, smoothTime: reduceMotion ? 0 : 0.2, dt: dt)
+        car?.warnings.move(smoothTime: reduceMotion ? 0 : 0.2, dt: dt)
         applyPose()
         stepCharging(dt)
     }
@@ -291,9 +323,9 @@ final class CarScene {
         camera.look(at: .zero, from: [0, rise * away, reach * away], upVector: [0, reach, -rise], relativeTo: nil)
         car?.frontWheels.turn(to: steering.value)
         car?.glow.update(brightness: brightness.value, camera: camera.position(relativeTo: nil))
-        car?.tires.update(
-            presence: tirePresence.value, camera: camera,
-            pointSize: 2 * zoom.value / Float(max(viewportSize.width, 1)))
+        let pointSize = 2 * zoom.value / Float(max(viewportSize.width, 1))
+        car?.tires.update(presence: tirePresence.value, camera: camera, pointSize: pointSize)
+        car?.warnings.update(camera: camera, pointSize: pointSize, viewport: viewportSize)
     }
 
     /// Where the camera goes and how far it zooms in to fit everything in view.
@@ -306,7 +338,7 @@ final class CarScene {
 
 /// Critically damped spring: settles on its target without overshoot, and can be redirected
 /// mid-move without a jump.
-private struct Spring<Value: SpringValue> {
+struct Spring<Value: SpringValue> {
     private(set) var value: Value
     private var velocity: Value
 
@@ -330,17 +362,17 @@ private struct Spring<Value: SpringValue> {
     }
 }
 
-private protocol SpringValue {
+protocol SpringValue {
     func plus(_ other: Self) -> Self
     func scaled(by factor: Float) -> Self
 }
 
 extension Float: SpringValue {
-    fileprivate func plus(_ other: Float) -> Float { self + other }
-    fileprivate func scaled(by factor: Float) -> Float { self * factor }
+    func plus(_ other: Float) -> Float { self + other }
+    func scaled(by factor: Float) -> Float { self * factor }
 }
 
 extension SIMD3<Float>: SpringValue {
-    fileprivate func plus(_ other: Self) -> Self { self + other }
-    fileprivate func scaled(by factor: Float) -> Self { self * factor }
+    func plus(_ other: Self) -> Self { self + other }
+    func scaled(by factor: Float) -> Self { self * factor }
 }

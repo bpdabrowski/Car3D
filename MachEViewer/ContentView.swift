@@ -10,16 +10,29 @@ struct ContentView: View {
     @State private var isOnEnergyTab = false
     @State private var paint = PaintColor.cyberOrange
     @State private var showsTires = false
+    @State private var showsAlerts = false
+    /// The warning whose screen is open.
+    @State private var openWarning: CarWarning?
     @State private var angle: CarAngle?
     @State private var camera = CarCamera()
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
+        NavigationStack {
+            viewer
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .navigationDestination(item: $openWarning) { WarningDetails(warning: $0) }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private var viewer: some View {
         VStack(spacing: 0) {
             header
             CarView(
                 isStarted: isStarted, charge: charge, defaultView: isOnEnergyTab ? .charging : .automatic, paint: paint,
-                tires: showsTires ? Self.sampleTires : nil, angle: $angle, camera: camera
+                tires: showsTires ? Self.sampleTires : nil, warnings: showsAlerts ? Self.sampleWarnings : [], angle: $angle,
+                camera: camera, onOpenWarning: { openWarning = $0 }
             )
                 .ignoresSafeArea(edges: .horizontal)
                 .overlay(alignment: .bottomTrailing) { resetButtons }
@@ -31,13 +44,13 @@ struct ContentView: View {
             LinearGradient(colors: [Color(white: 0.03), Color(white: 0.17)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
         }
-        .preferredColorScheme(.dark)
         .sensoryFeedback(.selection, trigger: angle) { _, new in new != nil }
         .sensoryFeedback(.selection, trigger: paint)
         .sensoryFeedback(.impact, trigger: isStarted)
         .sensoryFeedback(.impact, trigger: charge)
         .sensoryFeedback(.selection, trigger: isOnEnergyTab)
         .sensoryFeedback(.selection, trigger: showsTires)
+        .sensoryFeedback(.warning, trigger: showsAlerts) { _, new in new }
     }
 
     @ViewBuilder
@@ -117,6 +130,7 @@ struct ContentView: View {
             HStack(spacing: 5) {
                 ForEach(CarAngle.allCases) { button(for: $0) }
                 tiresButton
+                alertsButton
                 energyButton
                 chargeMenu
                 startStopButton
@@ -126,7 +140,7 @@ struct ContentView: View {
                 HStack { button(for: .front); button(for: .rear) }
                 HStack { button(for: .driverSide); button(for: .passengerSide) }
                 HStack { button(for: .top); button(for: .chargePort) }
-                HStack { tiresButton; energyButton; startStopButton }
+                HStack { tiresButton; alertsButton; energyButton; startStopButton }
                 HStack { ForEach(ChargeState.allCases, id: \.self) { button(for: $0) } }
             }
             .frame(maxWidth: 520)
@@ -222,6 +236,30 @@ struct ContentView: View {
         frontLeft: TirePressure("36"), frontRight: TirePressure("35"),
         rearLeft: TirePressure("28", status: .low), rearRight: TirePressure("36"))
 
+    /// Shows or hides the warnings around the car.
+    private var alertsButton: some View {
+        Button {
+            showsAlerts.toggle()
+        } label: {
+            label("Alerts", icon: nil, fill: showsAlerts ? .accentColor : nil)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(showsAlerts ? "On" : "Off")
+    }
+
+    private static let sampleWarnings = [
+        CarWarning(
+            "Pre-Collision Assist Not Available", detail: "A sensor at the front may be blocked.",
+            severity: .warning, zone: .front),
+        CarWarning(
+            "Charging System Malfunction", detail: "The car may charge slowly or not at all.",
+            severity: .warning, zone: .chargePort),
+        CarWarning(
+            "Airbag System Fault", detail: "The airbags may not work in a crash.",
+            severity: .critical, zone: .driverWindow),
+    ]
+
     /// The colour of the electricity in the cord.
     private static let neon = Color(red: 0.76, green: 1, blue: 0.04)
 
@@ -231,7 +269,8 @@ struct ContentView: View {
         let isCompact = verticalSizeClass == .compact
         return HStack(spacing: isCompact ? 4 : nil) {
             if let icon { Image(systemName: icon) }
-            Text(title)
+            // A line for each word, as a long one would otherwise be split rather than shrunk.
+            Text(isCompact ? title.replacingOccurrences(of: " ", with: "\n") : title)
                 .lineLimit(isCompact && title.contains(" ") ? 2 : 1)
                 .minimumScaleFactor(0.6)
                 .multilineTextAlignment(.center)
@@ -242,6 +281,27 @@ struct ContentView: View {
         .foregroundStyle(text)
         .background(fill ?? .white.opacity(0.16), in: .rect(cornerRadius: 12))
         .contentShape(.rect)
+    }
+}
+
+/// Stands for the app's own screen about an alert.
+private struct WarningDetails: View {
+    let warning: CarWarning
+
+    var body: some View {
+        let isCritical = warning.severity == .critical
+        ContentUnavailableView {
+            Label {
+                Text(warning.title)
+            } icon: {
+                Image(systemName: isCritical ? "exclamationmark.triangle.fill" : "exclamationmark.circle.fill")
+                    .foregroundStyle(isCritical ? .red : .yellow)
+            }
+        } description: {
+            if let detail = warning.detail { Text(detail) }
+        }
+        .navigationTitle("Alert")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

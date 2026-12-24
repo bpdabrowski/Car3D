@@ -22,6 +22,7 @@ struct Car {
     let chargePort: ChargePort
     let frontWheels: FrontWheels
     let tires: TireIndicators
+    let warnings: WarningMarkers
     private let body: Entity
     private let factoryPaint: PhysicallyBasedMaterial
 
@@ -40,7 +41,8 @@ struct Car {
         let frontWheels = try FrontWheels(of: entity)
         return Car(
             entity: entity, size: size, lamps: lamps, glow: glow, chargePort: chargePort,
-            frontWheels: frontWheels, tires: try TireIndicators(on: entity, frontWheels: frontWheels), body: body, factoryPaint: paint)
+            frontWheels: frontWheels, tires: try TireIndicators(on: entity, frontWheels: frontWheels),
+            warnings: try WarningMarkers(on: entity), body: body, factoryPaint: paint)
     }
 
     /// Paints the body, and the door of the charge port to match.

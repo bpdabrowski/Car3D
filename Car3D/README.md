@@ -42,10 +42,12 @@ starts or stops without the app, and does nothing if a command fails.
 | `defaultView` | Where the car is shown from while `angle` is nil. `.automatic`, if left out: a low three-quarter view from the passenger's side, or the charger while the car is plugged in. `.charging`: always the charger. |
 | `paint` | Black if left out. For another colour, pass one such as `.grabberBlue`. The package has no colour picker: the one in the demo app is built from `PaintColor.all`. You can also make your own: `PaintColor` is `Decodable`, so it can come from a server. |
 | `tires` | The pressures to show beside the tires, or nil for none. When they appear, the camera goes overhead, where all four can be seen. |
+| `warnings` | The alerts to show as signs around the car: see below. None if left out. |
 | `angle` | A binding to turn the car: `.front`, `.rear`, `.driverSide`, `.passengerSide`, `.top`, `.chargePort`, or nil for the default view. What it holds at the start is where the car starts. Goes back to nil when the user drags the car. |
 | `camera` | A `CarCamera`, for buttons that reset the view: see below. |
+| `onOpenWarning` | Called when the user taps the banner of a warning: see below. |
 
-`defaultView`, `paint`, `tires`, `angle` and `camera` are optional. `ContentView.swift` in the MachEViewer app uses them all.
+`defaultView`, `paint`, `tires`, `warnings`, `angle`, `camera` and `onOpenWarning` are optional. `ContentView.swift` in the MachEViewer app uses them all.
 
 ### Charging
 
@@ -119,6 +121,65 @@ Pass nil when the pressures shouldn't show, such as when the user leaves a tire 
 there from the start, the car appears in its usual view, with the labels of the tires that face the
 user. Pass `angle` as well to choose the view yourself.
 
+### Warnings
+
+```swift
+CarView(
+    isStarted: car.isRunning,
+    charge: car.chargeState,
+    warnings: [
+        CarWarning("Pre-Collision Assist Not Available", severity: .warning, zone: .front),
+        CarWarning("Charging System Malfunction", severity: .warning, zone: .chargePort),
+        CarWarning(
+            "Airbag System Fault", detail: "The airbags may not work in a crash.",
+            severity: .critical, zone: .driverWindow),
+    ]
+)
+```
+
+| `severity` | What it shows |
+| --- | --- |
+| `.warning` | A glowing yellow circle with an exclamation mark. |
+| `.critical` | A glowing red triangle with an exclamation mark. |
+
+| `zone` | Where the sign goes |
+| --- | --- |
+| `.front`, `.rear` | Just off the bumper. |
+| `.hood`, `.roof` | Above it. |
+| `.driverWindow`, `.passengerWindow` | Beside the front window. |
+| `.chargePort` | Just above the port, on the driver's front fender. |
+
+The app decides which zone an alert belongs to. Signs in the same zone stand side by side, in the
+order of the list.
+
+Signs are translucent, so the car shows through. They keep their size on the screen, and the car
+never hides them: one on the far side is dimmed. The glow looks best over a dark background.
+
+The camera doesn't move when signs appear, except to make room for them. Take a warning out of the
+list when it is resolved, and its sign goes away.
+
+#### Opening a screen about a warning
+
+Tapping a sign opens a banner next to it, with the title and `detail`. Tapping the sign again, or
+anywhere else on the car, closes it. Tapping the banner calls `onOpenWarning`, where the app goes to
+a screen of its own:
+
+```swift
+@State private var openWarning: CarWarning?
+
+NavigationStack {
+    CarView(isStarted: car.isRunning, charge: car.chargeState, warnings: warnings, onOpenWarning: { openWarning = $0 })
+        .navigationDestination(item: $openWarning) { AlertScreen(alertID: $0.id) }
+}
+```
+
+`id` is the title, unless you pass one, such as the code the car reports:
+`CarWarning("Airbag System Fault", id: "airbag", severity: .critical, zone: .driverWindow)`. Give each
+warning its own.
+
+Without `onOpenWarning`, banners still open, but have no arrow and lead nowhere. With VoiceOver, each
+warning is an action of the car that calls `onOpenWarning` directly.
+
 In a UIKit app, wrap it in a `UIHostingController`, and set its `rootView` again when the state changes.
 
 ## Changing the car model
@@ -139,6 +200,6 @@ swift Models/ExportReality.swift Models/MachE.usdz Car3D/Sources/Car3D/Resources
 - `Charger.usdz`: "EV Charger - Generic low poly" by LagzDesign, CC BY 4.0. Credit the author.
   https://sketchfab.com/3d-models/ev-charger-generic-low-poly-dd82fa534ef44037b840943a9c4f1fa7
 
-The positions of the lamps, the paint, the charge port and the wheels are measured on this `MachE.usdz`, so a
-different car model needs its own: see `Lamp.swift`, `Car.swift`, `ChargePort.swift`
-and `TireIndicators.swift`.
+The positions of the lamps, the paint, the charge port, the wheels and the zones for warnings are
+measured on this `MachE.usdz`, so a different car model needs its own: see `Lamp.swift`, `Car.swift`, `ChargePort.swift`,
+`TireIndicators.swift` and `WarningMarkers.swift`.
