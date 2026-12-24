@@ -20,7 +20,7 @@ CarView(isStarted: car.isRunning, charge: car.chargeState)
 If the app lists its packages in a `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/bpdabrowski/Car3D", exact: "0.3.0")
+.package(url: "https://github.com/bpdabrowski/Car3D", exact: "0.4.0")
 .product(name: "Car3D", package: "Car3D")
 ```
 
