@@ -29,7 +29,7 @@ struct ChargingStation {
     private static let reach: Float = 0.3
 
     static func load(on car: Car) async throws -> ChargingStation {
-        let charger = Entity.standing(try await Entity(named: "Charger"), extent: height, along: 1)
+        let charger = Entity.standing(try await Entity(named: "Charger", in: .module), extent: height, along: 1)
         return try ChargingStation(charger: charger, car: car)
     }
 

@@ -25,7 +25,7 @@ struct Car {
 
     static func load() async throws -> Car {
         // The file says it is only 4.7 cm long, so scale it to the length of the real car.
-        let entity = Entity.standing(try await Entity(named: "MachE"), extent: 4.743, along: 2)
+        let entity = Entity.standing(try await Entity(named: "MachE", in: .module), extent: 4.743, along: 2)
         let size = entity.visualBounds(relativeTo: entity).extents
         let lamps = try Lamp.machE(in: entity)
         let glow = try LampGlow(on: entity, size: size)

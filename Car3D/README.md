@@ -1,0 +1,49 @@
+# Car3D
+
+The 3D Mustang Mach-E as a SwiftUI view for any app on iOS 18 or later. It has no buttons: it shows
+the state it is given, and animates when that changes.
+
+## Adding it to an app
+
+1. Copy this `Car3D` folder next to the app's project.
+2. In Xcode, choose File > Add Package Dependencies > Add Local, pick the folder, and add the
+   `Car3D` library to the app's target.
+3. Put the view on a screen, and pass it the state the app already has:
+
+```swift
+import Car3D
+
+CarView(isStarted: car.isRunning, isCharging: car.isCharging)
+    .frame(height: 320)
+    .background(.black)
+```
+
+The app's buttons stay as they are. They never talk to `CarView`: they change the app's state, and
+the car follows.
+
+Pass what the car reports, not which button was tapped. Then the car also reacts when charging
+starts or stops without the app, and does nothing if a command fails.
+
+## What it takes
+
+| Parameter | What it does |
+| --- | --- |
+| `isStarted` | Turns the headlights and taillights on. |
+| `isCharging` | Brings the charger in, plugs it in, and moves the camera there. If it is true from the start, the car appears already plugged in. |
+| `paint` | Black if left out. For another colour, pass one such as `.grabberBlue`. The package has no colour picker: the one in the demo app is built from `PaintColor.all`. You can also make your own: `PaintColor` is `Decodable`, so it can come from a server. |
+| `angle` | A binding to turn the car: `.front`, `.rear`, `.driverSide`, `.passengerSide`, `.top`, `.chargePort`, or nil for the three-quarter view. Goes back to nil when the user drags the car. |
+
+`paint` and `angle` are optional. `ContentView.swift` in the MachEViewer app uses all four.
+
+In a UIKit app, wrap it in a `UIHostingController`, and set its `rootView` again when the state changes.
+
+## Licences of the models
+
+- `MachE.usdz`: "2021 Ford Mustang Mach-E GT 4x" by Ddiaz Design, CC BY-NC-SA 4.0. **Not for
+  commercial use**, credit the author, share changes under the same licence.
+  https://sketchfab.com/3d-models/2021-ford-mustang-mach-e-gt-4x-98c3a8f248b44670834a37761afbd12c
+- `Charger.usdz`: "EV Charger - Generic low poly" by LagzDesign, CC BY 4.0. Credit the author.
+  https://sketchfab.com/3d-models/ev-charger-generic-low-poly-dd82fa534ef44037b840943a9c4f1fa7
+
+The positions of the lamps, the paint and the charge port are measured on this `MachE.usdz`, so a
+different car model needs its own: see `Lamp.swift`, `Car.swift` and `ChargePort.swift`.

@@ -6,12 +6,14 @@ import SwiftUI
 @MainActor
 @Observable
 final class CarScene {
-    private(set) var selection: VehicleView?
+    private(set) var selection: CarAngle?
     /// Whether the car is started. Its headlights and taillights are on only while it is.
-    private(set) var isStarted = false
+    var isStarted = false {
+        didSet { updateLights() }
+    }
     /// Whether the charger is there and plugged in, or on its way.
     private(set) var isCharging = false
-    var paint = PaintColor.all[0] {
+    var paint = PaintColor.shadowBlack {
         didSet { car?.setPaint(paint) }
     }
 
@@ -73,19 +75,26 @@ final class CarScene {
         content.add(camera)
         content.add(try await Studio.lighting(for: turntable))
 
-        turnToSelection()
         updateLights()
+        settle()
         applyPose()
         updates = content.subscribe(to: SceneEvents.Update.self) { [weak self] event in
             self?.step(Float(event.deltaTime))
         }
     }
 
-    // MARK: Starting and stopping
-
-    func toggleStarted() {
-        isStarted.toggle()
-        updateLights()
+    /// Skips to the end of every animation. The car may already be started or charging when it loads.
+    private func settle() {
+        turnToSelection()
+        yaw = Spring(target.yaw)
+        pitch = Spring(target.pitch)
+        focus = Spring(target.focus)
+        distance = nil
+        brightness = Spring(isStarted ? 1 : 0)
+        door = Spring(isCharging || selection == .chargePort ? 1 : 0)
+        charger = Spring(isCharging ? 1 : 0)
+        plug = charger
+        flow = charger
     }
 
     private func updateLights() {
@@ -95,8 +104,9 @@ final class CarScene {
     // MARK: Charging
 
     /// Brings the charger in and plugs it into the car, or unplugs it and takes it away.
-    func toggleCharging() {
-        isCharging.toggle()
+    func setCharging(_ isOn: Bool) {
+        guard isOn != isCharging else { return }
+        isCharging = isOn
         dragStartYaw = nil
         if isCharging {
             selection = nil
@@ -128,8 +138,10 @@ final class CarScene {
 
     // MARK: Turning the car
 
-    func show(_ view: VehicleView) {
-        selection = view
+    /// Nil goes back to the three-quarter view.
+    func show(_ angle: CarAngle?) {
+        selection = angle
+        if angle == nil { target.yaw = Pose.threeQuarter(size: size).yaw }
         isFramingCharger = false
         dragStartYaw = nil
         turnToSelection()

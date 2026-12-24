@@ -1,12 +1,13 @@
 import simd
 
-/// The sides of the car the buttons can turn to face the camera.
-enum VehicleView: String, CaseIterable, Identifiable {
+/// The sides of the car that can be turned to face the camera.
+public enum CarAngle: String, CaseIterable, Identifiable {
     case front, rear, driverSide, passengerSide, top, chargePort
 
-    var id: Self { self }
+    public var id: Self { self }
 
-    var title: String {
+    /// A name to put on a button.
+    public var title: String {
         switch self {
         case .front: "Front"
         case .rear: "Rear"

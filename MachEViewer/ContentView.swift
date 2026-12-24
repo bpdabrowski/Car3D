@@ -1,16 +1,20 @@
-import RealityKit
+import Car3D
 import SwiftUI
 
+/// A demo of `CarView`, with buttons to try everything it can do. In a real app the state comes from
+/// the car, and the buttons are the app's own.
 struct ContentView: View {
-    @State private var scene = CarScene()
-    @State private var loadError: String?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isStarted = false
+    @State private var isCharging = false
+    @State private var paint = PaintColor.cyberOrange
+    @State private var angle: CarAngle?
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            car
+            CarView(isStarted: isStarted, isCharging: isCharging, paint: paint, angle: $angle)
+                .ignoresSafeArea(edges: .horizontal)
             controls
                 .padding(.horizontal)
                 .padding(.bottom, 12)
@@ -20,16 +24,15 @@ struct ContentView: View {
                 .ignoresSafeArea()
         }
         .preferredColorScheme(.dark)
-        .onChange(of: reduceMotion, initial: true) { scene.reduceMotion = reduceMotion }
-        .sensoryFeedback(.selection, trigger: scene.selection) { _, new in new != nil }
-        .sensoryFeedback(.selection, trigger: scene.paint)
-        .sensoryFeedback(.impact, trigger: scene.isStarted)
-        .sensoryFeedback(.impact, trigger: scene.isCharging)
+        .sensoryFeedback(.selection, trigger: angle) { _, new in new != nil }
+        .sensoryFeedback(.selection, trigger: paint)
+        .sensoryFeedback(.impact, trigger: isStarted)
+        .sensoryFeedback(.impact, trigger: isCharging)
     }
 
     @ViewBuilder
     private var header: some View {
-        let title = Text(Car.title).font(.title2.weight(.semibold))
+        let title = Text("Mustang Mach-E GT").font(.title2.weight(.semibold))
         if verticalSizeClass == .compact {
             HStack {
                 title.lineLimit(1)
@@ -40,7 +43,7 @@ struct ContentView: View {
         } else {
             VStack(spacing: 2) {
                 title
-                Text(scene.paint.name)
+                Text(paint.name)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 colorPicker(swatchWidth: 46)
@@ -53,13 +56,13 @@ struct ContentView: View {
     /// A swatch for each paint, with a ring round the one the car has.
     private func colorPicker(swatchWidth: CGFloat) -> some View {
         HStack(spacing: 0) {
-            ForEach(PaintColor.all) { paint in
-                let isSelected = scene.paint == paint
+            ForEach(PaintColor.all) { swatch in
+                let isSelected = paint == swatch
                 Button {
-                    scene.paint = paint
+                    paint = swatch
                 } label: {
                     Circle()
-                        .fill(Color(paint.uiColor))
+                        .fill(Color(swatch.uiColor))
                         .stroke(.white.opacity(0.35), lineWidth: 1)
                         .frame(width: 26, height: 26)
                         .padding(4)
@@ -68,7 +71,7 @@ struct ContentView: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(paint.name)
+                .accessibilityLabel(swatch.name)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
@@ -76,49 +79,11 @@ struct ContentView: View {
         .accessibilityLabel("Color")
     }
 
-    private var car: some View {
-        RealityView { content in
-            do {
-                try await scene.build(in: &content)
-            } catch {
-                loadError = error.localizedDescription
-            }
-        } placeholder: {
-            ProgressView()
-                .controlSize(.large)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .onGeometryChange(for: CGSize.self, of: \.size) { scene.viewportSize = $0 }
-        .gesture(
-            DragGesture()
-                .onChanged { scene.drag(by: $0.translation.width) }
-                .onEnded { _ in scene.endDrag() }
-        )
-        .overlay {
-            if let loadError {
-                ContentUnavailableView("Couldn't Load the Car", systemImage: "car", description: Text(loadError))
-            }
-        }
-        // Light on the ground runs to the sides of the screen, and fades out at the top and bottom.
-        .mask {
-            VStack(spacing: 0) {
-                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 18)
-                Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 18)
-            }
-        }
-        .ignoresSafeArea(edges: .horizontal)
-        .accessibilityLabel("3D model of a \(scene.paint.name) \(Car.title)")
-        .accessibilityValue((scene.selection?.title ?? "Three-quarter view") + (scene.isCharging ? ", charging" : ""))
-    }
-
     @ViewBuilder
     private var controls: some View {
         if verticalSizeClass == .compact {
             HStack {
-                ForEach(VehicleView.allCases) { button(for: $0) }
+                ForEach(CarAngle.allCases) { button(for: $0) }
                 chargingButton
                 startStopButton
             }
@@ -133,12 +98,12 @@ struct ContentView: View {
         }
     }
 
-    private func button(for view: VehicleView) -> some View {
-        let isSelected = scene.selection == view
+    private func button(for side: CarAngle) -> some View {
+        let isSelected = angle == side
         return Button {
-            scene.show(view)
+            angle = side
         } label: {
-            label(view.title, icon: nil, fill: isSelected ? .accentColor : nil)
+            label(side.title, icon: nil, fill: isSelected ? .accentColor : nil)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -147,27 +112,28 @@ struct ContentView: View {
     /// Starts the car, which turns its headlights and taillights on, or stops it.
     private var startStopButton: some View {
         Button {
-            scene.toggleStarted()
+            isStarted.toggle()
         } label: {
-            label(scene.isStarted ? "Stop" : "Start", icon: "power", fill: scene.isStarted ? .red : nil)
+            label(isStarted ? "Stop" : "Start", icon: "power", fill: isStarted ? .red : nil)
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Turns the headlights and taillights \(scene.isStarted ? "off" : "on")")
+        .accessibilityHint("Turns the headlights and taillights \(isStarted ? "off" : "on")")
     }
 
     /// Plugs the car into the charger, or unplugs it.
     private var chargingButton: some View {
         Button {
-            scene.toggleCharging()
+            isCharging.toggle()
         } label: {
-            label("Charging", icon: "bolt.fill", fill: scene.isCharging ? Self.neon : nil, text: scene.isCharging ? .black : .white)
+            label("Charging", icon: "bolt.fill", fill: isCharging ? Self.neon : nil, text: isCharging ? .black : .white)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isToggle)
-        .accessibilityValue(scene.isCharging ? "On" : "Off")
+        .accessibilityValue(isCharging ? "On" : "Off")
     }
 
-    private static let neon = Color(red: ChargingStation.neon.x, green: ChargingStation.neon.y, blue: ChargingStation.neon.z)
+    /// The colour of the electricity in the cord.
+    private static let neon = Color(red: 0.76, green: 1, blue: 0.04)
 
     /// Translucent, unless given a fill colour. In landscape all the buttons share one row, so the
     /// text is small and wraps between words.
