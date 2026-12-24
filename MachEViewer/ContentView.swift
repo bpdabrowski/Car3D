@@ -99,9 +99,11 @@ struct ContentView: View {
                 ContentUnavailableView("Couldn't Load the Car", systemImage: "car", description: Text(loadError))
             }
         }
-        // Light on the ground runs to the sides of the screen, and fades out above the buttons.
+        // Light on the ground runs to the sides of the screen, and fades out at the top and bottom.
         .mask {
             VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 18)
                 Color.black
                 LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                     .frame(height: 18)
@@ -124,8 +126,8 @@ struct ContentView: View {
             VStack {
                 HStack { button(for: .front); button(for: .rear) }
                 HStack { button(for: .driverSide); button(for: .passengerSide) }
-                HStack { button(for: .chargePort); chargingButton }
-                startStopButton
+                HStack { button(for: .top); button(for: .chargePort) }
+                HStack { chargingButton; startStopButton }
             }
             .frame(maxWidth: 520)
         }
@@ -167,14 +169,19 @@ struct ContentView: View {
 
     private static let neon = Color(red: ChargingStation.neon.x, green: ChargingStation.neon.y, blue: ChargingStation.neon.z)
 
-    /// Translucent, unless given a fill colour.
+    /// Translucent, unless given a fill colour. In landscape all the buttons share one row, so the
+    /// text is small and wraps between words.
     private func label(_ title: String, icon: String?, fill: Color?, text: Color = .white) -> some View {
-        HStack {
+        let isCompact = verticalSizeClass == .compact
+        return HStack(spacing: isCompact ? 4 : nil) {
             if let icon { Image(systemName: icon) }
-            Text(title).lineLimit(1).minimumScaleFactor(0.6)
+            Text(title)
+                .lineLimit(isCompact && title.contains(" ") ? 2 : 1)
+                .minimumScaleFactor(0.6)
+                .multilineTextAlignment(.center)
         }
-        .font(.body.weight(.medium))
-        .padding(.horizontal, verticalSizeClass == .compact ? 4 : 8)
+        .font((isCompact ? Font.footnote : .body).weight(.medium))
+        .padding(.horizontal, isCompact ? 4 : 8)
         .frame(maxWidth: .infinity, minHeight: 48)
         .foregroundStyle(text)
         .background(fill ?? .white.opacity(0.16), in: .rect(cornerRadius: 12))

@@ -2,7 +2,7 @@ import simd
 
 /// The sides of the car the buttons can turn to face the camera.
 enum VehicleView: String, CaseIterable, Identifiable {
-    case front, rear, driverSide, passengerSide, chargePort
+    case front, rear, driverSide, passengerSide, top, chargePort
 
     var id: Self { self }
 
@@ -12,6 +12,7 @@ enum VehicleView: String, CaseIterable, Identifiable {
         case .rear: "Rear"
         case .driverSide: "Driver Side"
         case .passengerSide: "Passenger Side"
+        case .top: "Top"
         case .chargePort: "Charge Port"
         }
     }
@@ -25,6 +26,13 @@ enum VehicleView: String, CaseIterable, Identifiable {
         case .rear: return Pose(yaw: .pi, focus: middle, halfWidth: half.x * 1.06, depth: half.z)
         case .driverSide: return Pose(yaw: -.pi / 2, focus: middle, halfWidth: half.z * 1.05, depth: half.x)
         case .passengerSide: return Pose(yaw: .pi / 2, focus: middle, halfWidth: half.z * 1.05, depth: half.x)
+        case .top:
+            // Straight down, with the nose up the screen and the driver's side on the left. The
+            // charger stands ahead of the car on that side. The tail is taller than the nose, so it
+            // looks bigger from here: the focus is a little behind the middle to even that out.
+            return Pose(
+                yaw: .pi, pitch: .pi / 2, focus: isCharging ? [0.6, half.y, 0.75] : [0, half.y, -0.06],
+                halfWidth: isCharging ? 2 : half.x * 1.1, halfHeight: isCharging ? 3.5 : half.z * 1.2, depth: 0)
         case .chargePort:
             return Pose(
                 yaw: -.pi / 2 + (isCharging ? 0.45 : 0.15), focus: ChargePort.position,
@@ -37,7 +45,7 @@ enum VehicleView: String, CaseIterable, Identifiable {
 struct Pose {
     /// Rotation about the vertical axis. At 0 the nose faces the camera.
     var yaw: Float
-    /// How far the camera looks down on the car.
+    /// How far the camera looks down on the car, up to a right angle when it is overhead.
     var pitch: Float = 0.12
     /// The point on the car, in the car's own coordinates, that sits in the centre of the view.
     var focus: SIMD3<Float>

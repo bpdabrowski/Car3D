@@ -169,8 +169,9 @@ final class CarScene {
 
     private func step(_ elapsed: Float) {
         let dt = min(elapsed, 1 / 20)
-        let time: Float = reduceMotion ? 0 : dragStartYaw == nil ? 0.32 : 0.08
-        yaw.move(to: target.yaw, smoothTime: time, dt: dt)
+        let time: Float = reduceMotion ? 0 : 0.32
+        // The car keeps up with the finger while the camera eases into place.
+        yaw.move(to: target.yaw, smoothTime: dragStartYaw == nil ? time : min(time, 0.08), dt: dt)
         pitch.move(to: target.pitch, smoothTime: time, dt: dt)
         focus.move(to: target.focus, smoothTime: time, dt: dt)
         distance?.move(to: fittingDistance(for: target), smoothTime: time, dt: dt)
@@ -188,7 +189,9 @@ final class CarScene {
         turntable.position = -rotation.act(focus.value)
 
         let away = distance?.value ?? 9
-        camera.look(at: .zero, from: [0, sin(pitch.value) * away, cos(pitch.value) * away], relativeTo: nil)
+        // Tilt the camera's up direction along with it, so that it can look straight down.
+        let (rise, reach) = (sin(pitch.value), cos(pitch.value))
+        camera.look(at: .zero, from: [0, rise * away, reach * away], upVector: [0, reach, -rise], relativeTo: nil)
         car?.glow.update(brightness: brightness.value, camera: camera.position(relativeTo: nil))
     }
 
