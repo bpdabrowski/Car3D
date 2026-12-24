@@ -5,10 +5,9 @@ the state it is given, and animates when that changes.
 
 ## Adding it to an app
 
-1. Copy this `Car3D` folder next to the app's project.
-2. In Xcode, choose File > Add Package Dependencies > Add Local, pick the folder, and add the
-   `Car3D` library to the app's target.
-3. Put the view on a screen, and pass it the state the app already has:
+1. In Xcode, choose File > Add Package Dependencies, enter
+   `https://github.com/bpdabrowski/MachEViewer`, and add the `Car3D` library to the app's target.
+2. Put the view on a screen, and pass it the state the app already has:
 
 ```swift
 import Car3D
@@ -17,6 +16,17 @@ CarView(isStarted: car.isRunning, isCharging: car.isCharging)
     .frame(height: 320)
     .background(.black)
 ```
+
+If the app lists its packages in a `Package.swift`, the package is called `MachEViewer` there, after
+the repository, and the library `Car3D`:
+
+```swift
+.package(url: "https://github.com/bpdabrowski/MachEViewer", exact: "0.1.0")
+.product(name: "Car3D", package: "MachEViewer")
+```
+
+To work without the repository, copy this `Car3D` folder next to the app's project instead, and
+choose Add Local.
 
 The app's buttons stay as they are. They never talk to `CarView`: they change the app's state, and
 the car follows.
