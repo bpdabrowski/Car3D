@@ -70,9 +70,19 @@ user. Pass `angle` as well to choose the view yourself.
 
 In a UIKit app, wrap it in a `UIHostingController`, and set its `rootView` again when the state changes.
 
+## Changing the car model
+
+The app ships `MachE.reality`, which RealityKit loads several times faster than a USDZ file. It is
+made from `Models/MachE.usdz`, at the top of the repository. After changing that file, run this from
+there, on a Mac with macOS 15 or later:
+
+```sh
+swift Models/ExportReality.swift Models/MachE.usdz Car3D/Sources/Car3D/Resources/MachE.reality
+```
+
 ## Licences of the models
 
-- `MachE.usdz`: "2021 Ford Mustang Mach-E GT 4x" by Ddiaz Design, CC BY-NC-SA 4.0. **Not for
+- `MachE.reality`, made from `MachE.usdz`: "2021 Ford Mustang Mach-E GT 4x" by Ddiaz Design, CC BY-NC-SA 4.0. **Not for
   commercial use**, credit the author, share changes under the same licence.
   https://sketchfab.com/3d-models/2021-ford-mustang-mach-e-gt-4x-98c3a8f248b44670834a37761afbd12c
 - `Charger.usdz`: "EV Charger - Generic low poly" by LagzDesign, CC BY 4.0. Credit the author.

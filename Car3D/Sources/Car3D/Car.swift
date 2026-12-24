@@ -4,8 +4,10 @@ import simd
 /// The car on show: in metres, standing on the origin, with its nose toward +Z and the driver's
 /// side toward +X.
 ///
-/// `MachE.usdz` is "2021 Ford Mustang Mach-E GT 4x" by Ddiaz Design, licensed CC BY-NC-SA 4.0
-/// (credit the author, no commercial use, share changes under the same licence).
+/// `MachE.reality` is made from `Models/MachE.usdz` by `Models/ExportReality.swift`, as RealityKit
+/// loads it several times faster. The model is "2021 Ford Mustang Mach-E GT 4x" by Ddiaz Design,
+/// licensed CC BY-NC-SA 4.0 (credit the author, no commercial use, share changes under the
+/// same licence).
 /// https://sketchfab.com/3d-models/2021-ford-mustang-mach-e-gt-4x-98c3a8f248b44670834a37761afbd12c
 @MainActor
 struct Car {
