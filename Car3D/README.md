@@ -6,7 +6,7 @@ the state it is given, and animates when that changes.
 ## Adding it to an app
 
 1. In Xcode, choose File > Add Package Dependencies, enter
-   `https://github.com/bpdabrowski/MachEViewer`, and add the `Car3D` library to the app's target.
+   `https://github.com/bpdabrowski/Car3D`, and add the `Car3D` library to the app's target.
 2. Put the view on a screen, and pass it the state the app already has:
 
 ```swift
@@ -17,12 +17,11 @@ CarView(isStarted: car.isRunning, isCharging: car.isCharging)
     .background(.black)
 ```
 
-If the app lists its packages in a `Package.swift`, the package is called `MachEViewer` there, after
-the repository, and the library `Car3D`:
+If the app lists its packages in a `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/bpdabrowski/MachEViewer", exact: "0.1.0")
-.product(name: "Car3D", package: "MachEViewer")
+.package(url: "https://github.com/bpdabrowski/Car3D", exact: "0.2.0")
+.product(name: "Car3D", package: "Car3D")
 ```
 
 To work without the repository, copy this `Car3D` folder next to the app's project instead, and
@@ -42,7 +41,7 @@ starts or stops without the app, and does nothing if a command fails.
 | `isCharging` | Brings the charger in, plugs it in, and moves the camera there. If it is true from the start, the car appears already plugged in. |
 | `paint` | Black if left out. For another colour, pass one such as `.grabberBlue`. The package has no colour picker: the one in the demo app is built from `PaintColor.all`. You can also make your own: `PaintColor` is `Decodable`, so it can come from a server. |
 | `tires` | The pressures to show beside the tires, or nil for none. When they appear, the camera goes overhead, where all four can be seen. |
-| `angle` | A binding to turn the car: `.front`, `.rear`, `.driverSide`, `.passengerSide`, `.top`, `.chargePort`, or nil for the three-quarter view. Goes back to nil when the user drags the car. |
+| `angle` | A binding to turn the car: `.front`, `.rear`, `.driverSide`, `.passengerSide`, `.top`, `.chargePort`, or nil for the default: a low three-quarter view from the passenger's side, or the charger while the car charges. What it holds at the start is where the car starts. Goes back to nil when the user drags the car. |
 
 `paint`, `tires` and `angle` are optional. `ContentView.swift` in the MachEViewer app uses them all.
 

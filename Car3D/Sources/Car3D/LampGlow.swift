@@ -42,7 +42,10 @@ struct LampGlow {
 
     /// `brightness` runs from 0 to 1, and `camera` is the camera's position in the world.
     func update(brightness: Float, camera: SIMD3<Float>) {
-        pools.forEach { $0.components.set(OpacityComponent(opacity: brightness)) }
+        for pool in pools {
+            let visible = groundLight(at: pool.position(relativeTo: nil), from: camera)
+            pool.components.set(OpacityComponent(opacity: brightness * visible))
+        }
         halos.forEach { $0.update(brightness: brightness, camera: camera) }
     }
 

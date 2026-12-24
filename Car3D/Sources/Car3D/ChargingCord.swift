@@ -53,7 +53,8 @@ final class ChargingCord {
         }
         for part in [lightEntity, pool] {
             part.isEnabled = flow > 0.01
-            part.components.set(OpacityComponent(opacity: flow))
+            let visible = part == pool ? groundLight(at: pool.position, from: camera) : 1
+            part.components.set(OpacityComponent(opacity: flow * visible))
         }
         guard flow > 0.01 else { return 0 }
         phase = (phase + elapsed * Self.speed / Self.spacing).truncatingRemainder(dividingBy: 1)

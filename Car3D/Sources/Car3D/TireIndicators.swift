@@ -15,7 +15,7 @@ struct TireIndicators {
     private static let rear: Float = -1.505
 
     /// Shows nothing until it is given pressures.
-    init(on car: Entity) throws {
+    init(on car: Entity, frontWheels: FrontWheels) throws {
         let glow = try UnlitMaterial.glow(Self.ringImage(), strength: 0.9, overEverything: false)
         let pool = try UnlitMaterial.glow(Self.poolImage(), strength: 0.5, overEverything: false)
         func wheel(_ side: Float, _ z: Float, _ pressure: KeyPath<TirePressures, TirePressure>) -> Wheel {
@@ -25,6 +25,9 @@ struct TireIndicators {
             wheel(1, Self.front, \.frontLeft), wheel(-1, Self.front, \.frontRight),
             wheel(1, Self.rear, \.rearLeft), wheel(-1, Self.rear, \.rearRight),
         ]
+        // The ring turns with the tire.
+        frontWheels.left.addChild(wheels[0].ring, preservingWorldTransform: true)
+        frontWheels.right.addChild(wheels[1].ring, preservingWorldTransform: true)
     }
 
     /// Width of the widest label, in points.
@@ -46,10 +49,11 @@ struct TireIndicators {
     /// Width of the picture of the ring, in metres.
     private static let ringWidth: Float = 1.3
 
-    /// A band of light over the tire, seen from the side.
+    /// A band of light over the tire, seen from the side. It stops at the ground.
     private static func ringImage() throws -> CGImage {
         let middle = Double(radius / (ringWidth / 2)) * 0.95
-        return try radialImage(.glow(amber, fades: false) { exp(-pow(($0 - middle) / 0.13, 2)) })
+        let ground = 256 * CGFloat(1 - radius / (ringWidth / 2))
+        return try radialImage(.glow(amber, fades: false) { exp(-pow(($0 - middle) / 0.13, 2)) }, above: ground)
     }
 
     /// Light on the ground under the wheel, which shows beside the car from above.
@@ -57,8 +61,9 @@ struct TireIndicators {
         try radialImage(.glow(amber) { exp(-pow($0 / 0.6, 2)) })
     }
 
-    private static func radialImage(_ gradient: CGGradient) throws -> CGImage {
+    private static func radialImage(_ gradient: CGGradient, above bottom: CGFloat = 0) throws -> CGImage {
         try Studio.draw(width: 512, height: 512) { context in
+            context.clip(to: CGRect(x: 0, y: bottom, width: 512, height: 512 - bottom))
             let centre = CGPoint(x: 256, y: 256)
             context.drawRadialGradient(gradient, startCenter: centre, startRadius: 0, endCenter: centre, endRadius: 256, options: [])
         }
@@ -74,9 +79,11 @@ struct TireIndicators {
         private(set) var labelSize = SIMD2<Float>.zero
         private let centre: SIMD3<Float>
         private let outward: SIMD3<Float>
-        private let lights: [Entity]
-        /// Where the label can be seen from. A little up, so that all four show from above, and
-        /// toward the nearer end of the car, so that from the front or rear only two do.
+        let ring: Entity
+        private let pool: Entity
+        /// Where the label can be seen from, besides its own side of the car. A little up, so that
+        /// all four show from above, and toward the nearer end of the car, so that from the front or
+        /// rear only two do.
         private let facing: SIMD3<Float>
         private var shown: TirePressure?
 
@@ -90,16 +97,15 @@ struct TireIndicators {
             outward = [side, 0, 0]
             facing = normalize([side, 0.8, centre.z > 0 ? 0.5 : -0.5])
 
-            let ring = ModelEntity(mesh: .generatePlane(width: ringWidth, height: ringWidth), materials: [glow])
+            ring = ModelEntity(mesh: .generatePlane(width: ringWidth, height: ringWidth), materials: [glow])
             ring.position = centre
             ring.orientation = simd_quatf(angle: side * .pi / 2, axis: [0, 1, 0])
-            let ground = ModelEntity(mesh: .generatePlane(width: 1.7, depth: 1.7), materials: [pool])
-            ground.position = [centre.x - side * 0.1, 0.006, centre.z]
-            lights = [ring, ground]
+            self.pool = ModelEntity(mesh: .generatePlane(width: 1.7, depth: 1.7), materials: [pool])
+            self.pool.position = [centre.x - side * 0.1, 0.006, centre.z]
 
             label.name = "Tire pressure"
             label.position = centre
-            for part in lights + [label] {
+            for part in [ring, self.pool, label] {
                 part.isEnabled = false
                 car.addChild(part)
             }
@@ -119,13 +125,17 @@ struct TireIndicators {
         }
 
         func update(presence: Float, camera: Entity, pointSize: Float) {
-            for light in lights {
-                light.isEnabled = presence > 0.01 && shown?.status == .low
-                light.components.set(OpacityComponent(opacity: presence))
-            }
             guard let car = label.parent else { return }
-            let toCamera = normalize(camera.position(relativeTo: car) - centre)
-            let opacity = presence * simd_smoothstep(0, 0.08, dot(facing, toCamera))
+            let eye = camera.position(relativeTo: car)
+            let toCamera = normalize(eye - centre)
+            // From the other side of the car, the ring would show underneath it.
+            let ringLight = simd_smoothstep(-0.28, -0.16, dot(outward, toCamera))
+            for (light, visible) in [(ring, ringLight), (pool, groundLight(at: pool.position, from: eye))] {
+                light.isEnabled = presence > 0.01 && shown?.status == .low
+                light.components.set(OpacityComponent(opacity: presence * visible))
+            }
+            let opacity = presence * max(
+                simd_smoothstep(0.06, 0.12, dot(facing, toCamera)), simd_smoothstep(0.1, 0.18, dot(outward, toCamera)))
             label.isEnabled = opacity > 0.01
             guard label.isEnabled else { return }
             label.components.set(OpacityComponent(opacity: opacity))
@@ -138,7 +148,6 @@ struct TireIndicators {
             // Bring it closer to the camera, so that it is drawn after the light in the charging cord.
             // It is scaled to match, so it looks the same.
             let nearness: Float = 0.4
-            let eye = camera.position(relativeTo: car)
             label.position = eye + (label.position - eye) * nearness
             label.setOrientation(camera.orientation(relativeTo: nil), relativeTo: nil)
             label.setScale(.init(repeating: scale * nearness), relativeTo: nil)

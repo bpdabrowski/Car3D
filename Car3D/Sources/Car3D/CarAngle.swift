@@ -58,12 +58,22 @@ struct Pose {
     var halfWidth: Float
     var halfHeight: Float = 1.0
     var depth: Float
+    /// How far away the camera is, in metres. It zooms to fit the car in view. If nil, it moves
+    /// closer or further away for that instead, with its normal lens.
+    var distance: Float?
+    /// How far the front wheels are turned to the left, in radians.
+    var steering: Float = 0
 
-    /// The three-quarter view shown at launch and while dragging. While the car charges it takes in
-    /// the charger too.
-    static func threeQuarter(yaw: Float = -0.65, size: SIMD3<Float>, isCharging: Bool = false) -> Pose {
+    /// The three-quarter view shown at launch and while dragging: the nose to the right, from the
+    /// passenger's side, low and far away through a long lens. While the car charges it takes in the
+    /// charger too.
+    static func threeQuarter(yaw: Float = 0.304, size: SIMD3<Float>, isCharging: Bool = false) -> Pose {
         let extra: Float = isCharging ? 0.6 : 0
-        return Pose(yaw: yaw, pitch: 0.17, focus: [0, size.y / 2, extra], halfWidth: size.z / 2 + extra, halfHeight: 1.2, depth: 1.5)
+        // The car takes up more room the more it is seen from the side.
+        let halfWidth = max(abs(sin(yaw)) * size.z / 2 + abs(cos(yaw)) * size.x / 2 + 0.25, 1.9)
+        return Pose(
+            yaw: yaw, pitch: -0.031, focus: [0, size.y / 2, extra], halfWidth: halfWidth + extra, halfHeight: 1.2,
+            depth: 1.5, distance: 15.8, steering: 0.24)
     }
 
     /// The charger, the cord and the front of the car, from the driver's side.

@@ -25,7 +25,8 @@ public struct CarView: View {
     ///   - paint: The colour of the car. Black if left out.
     ///   - tires: The pressures to show beside the tires, or nil for none. When they appear, the
     ///     camera goes overhead, where all four can be seen.
-    ///   - angle: Set this to turn the car, or to nil for the three-quarter view. It becomes nil by
+    ///   - angle: Set this to turn the car, or to nil for the three-quarter view, which is the
+    ///     charger's view while the car charges. It becomes nil by
     ///     itself when the user drags the car, or when the camera goes to the charger, and `.top`
     ///     when it goes overhead for the tires. Leave it out
     ///     if the app has no buttons for this.

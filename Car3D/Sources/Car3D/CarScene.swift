@@ -39,7 +39,10 @@ final class CarScene {
     @ObservationIgnored private var pitch: Spring<Float>
     @ObservationIgnored private var focus: Spring<SIMD3<Float>>
     @ObservationIgnored private var distance: Spring<Float>?
+    /// Half the width of what the camera sees one metre ahead. Smaller is zoomed in.
+    @ObservationIgnored private var zoom = Spring(CarScene.normalZoom)
     @ObservationIgnored private var brightness = Spring<Float>(0)
+    @ObservationIgnored private var steering = Spring<Float>(0)
     @ObservationIgnored private var dragStartYaw: Float?
     /// Whether the camera is on the charger, because the Charging button took it there.
     @ObservationIgnored private var isFramingCharger = false
@@ -54,7 +57,7 @@ final class CarScene {
     @ObservationIgnored private var plug = Spring<Float>(0)
     @ObservationIgnored private var flow = Spring<Float>(0)
 
-    private static let fieldOfView: Float = 36
+    private static let normalZoom: Float = tan(18 * .pi / 180)
 
     // MARK: Setup
 
@@ -79,7 +82,6 @@ final class CarScene {
         turntable.addChild(try Studio.groundShadow(under: size))
         content.add(turntable)
 
-        camera.camera.fieldOfViewInDegrees = Self.fieldOfView
         camera.camera.fieldOfViewOrientation = .horizontal
         camera.camera.near = 0.05
         content.add(camera)
@@ -100,6 +102,7 @@ final class CarScene {
         yaw = Spring(target.yaw)
         pitch = Spring(target.pitch)
         focus = Spring(target.focus)
+        steering = Spring(target.steering)
         distance = nil
         brightness = Spring(isStarted ? 1 : 0)
         door = Spring(isCharging || selection == .chargePort ? 1 : 0)
@@ -176,7 +179,8 @@ final class CarScene {
     func show(_ angle: CarAngle?) {
         selection = angle
         if angle == nil { target.yaw = Pose.threeQuarter(size: size).yaw }
-        isFramingCharger = false
+        // The charger can't be seen from the three-quarter view, so that waits until it has gone.
+        isFramingCharger = angle == nil && isCharging
         isFramingTires = false
         dragStartYaw = nil
         turnToSelection()
@@ -227,7 +231,10 @@ final class CarScene {
         yaw.move(to: target.yaw, smoothTime: dragStartYaw == nil ? time : min(time, 0.08), dt: dt)
         pitch.move(to: target.pitch, smoothTime: time, dt: dt)
         focus.move(to: target.focus, smoothTime: time, dt: dt)
-        distance?.move(to: fittingDistance(for: target), smoothTime: time, dt: dt)
+        steering.move(to: target.steering, smoothTime: time, dt: dt)
+        let fit = framing(for: target)
+        distance?.move(to: fit.distance, smoothTime: time, dt: dt)
+        zoom.move(to: fit.zoom, smoothTime: time, dt: dt)
 
         brightness.move(to: isStarted ? 1 : 0, smoothTime: 0.12, dt: dt)
         tirePresence.move(to: tires == nil ? 0 : 1, smoothTime: reduceMotion ? 0 : 0.2, dt: dt)
@@ -236,7 +243,12 @@ final class CarScene {
     }
 
     private func applyPose() {
-        if distance == nil, viewportSize.width > 1 { distance = Spring(fittingDistance(for: target)) }
+        if distance == nil, viewportSize.width > 1 {
+            let fit = framing(for: target)
+            distance = Spring(fit.distance)
+            zoom = Spring(fit.zoom)
+        }
+        camera.camera.fieldOfViewInDegrees = 2 * atan(zoom.value) * 180 / .pi
         // Turn the car about its focus point, which stays at the origin in front of the camera.
         let rotation = simd_quatf(angle: yaw.value, axis: [0, 1, 0])
         turntable.orientation = rotation
@@ -246,16 +258,18 @@ final class CarScene {
         // Tilt the camera's up direction along with it, so that it can look straight down.
         let (rise, reach) = (sin(pitch.value), cos(pitch.value))
         camera.look(at: .zero, from: [0, rise * away, reach * away], upVector: [0, reach, -rise], relativeTo: nil)
+        car?.frontWheels.turn(to: steering.value)
         car?.glow.update(brightness: brightness.value, camera: camera.position(relativeTo: nil))
         car?.tires.update(
             presence: tirePresence.value, camera: camera,
-            pointSize: 2 * tan(Self.fieldOfView / 2 * .pi / 180) / Float(max(viewportSize.width, 1)))
+            pointSize: 2 * zoom.value / Float(max(viewportSize.width, 1)))
     }
 
-    private func fittingDistance(for pose: Pose) -> Float {
-        let horizontal = tan(Self.fieldOfView / 2 * .pi / 180)
-        let vertical = horizontal * Float(viewportSize.height / max(viewportSize.width, 1))
-        return pose.depth + max(pose.halfWidth / horizontal, pose.halfHeight / vertical)
+    /// Where the camera goes and how far it zooms in to fit everything in view.
+    private func framing(for pose: Pose) -> (distance: Float, zoom: Float) {
+        let halfWidth = max(pose.halfWidth, pose.halfHeight * Float(viewportSize.width / max(viewportSize.height, 1)))
+        if let distance = pose.distance { return (distance, halfWidth / (distance - pose.depth)) }
+        return (pose.depth + halfWidth / Self.normalZoom, Self.normalZoom)
     }
 }
 

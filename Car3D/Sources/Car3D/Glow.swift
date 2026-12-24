@@ -45,6 +45,12 @@ extension CGGradient {
     }
 }
 
+/// How much of the light on the ground at `position` to show, from 0 to 1. It fades out as the camera
+/// gets level with the ground, where a pool of light would shrink to a hard line.
+func groundLight(at position: SIMD3<Float>, from camera: SIMD3<Float>) -> Float {
+    simd_smoothstep(0.03, 0.15, normalize(camera - position).y)
+}
+
 /// Glare round a light: a picture that always faces the camera, and fades as the light turns away.
 @MainActor
 struct Halo {
