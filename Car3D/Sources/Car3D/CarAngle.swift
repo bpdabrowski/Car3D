@@ -18,13 +18,16 @@ public enum CarAngle: String, CaseIterable, Identifiable {
         }
     }
 
-    /// How to frame a car of this size. The charge port needs more room with a plug in it.
-    func pose(size: SIMD3<Float>, isCharging: Bool) -> Pose {
+    /// How to frame a car of this size. The charge port needs more room with a plug in it, and the
+    /// front and rear with labels beside the tires: `labelWidth` is how much of the width of the view
+    /// one takes up, from 0 to 1.
+    func pose(size: SIMD3<Float>, isCharging: Bool, labelWidth: Float) -> Pose {
         let half = size / 2
         let middle = SIMD3<Float>(0, half.y, 0)
+        let endWidth = half.x * (labelWidth > 0 ? 1.16 : 1.06) / (1 - 2 * min(labelWidth, 0.35))
         switch self {
-        case .front: return Pose(yaw: 0, focus: middle, halfWidth: half.x * 1.06, depth: half.z)
-        case .rear: return Pose(yaw: .pi, focus: middle, halfWidth: half.x * 1.06, depth: half.z)
+        case .front: return Pose(yaw: 0, focus: middle, halfWidth: endWidth, depth: half.z)
+        case .rear: return Pose(yaw: .pi, focus: middle, halfWidth: endWidth, depth: half.z)
         case .driverSide: return Pose(yaw: -.pi / 2, focus: middle, halfWidth: half.z * 1.05, depth: half.x)
         case .passengerSide: return Pose(yaw: .pi / 2, focus: middle, halfWidth: half.z * 1.05, depth: half.x)
         case .top:

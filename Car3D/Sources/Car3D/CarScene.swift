@@ -17,8 +17,14 @@ final class CarScene {
         didSet { car?.setPaint(paint) }
     }
 
+    /// The pressures beside the tires, if they are to be shown.
+    private(set) var tires: TirePressures?
+
     @ObservationIgnored var reduceMotion = false
-    @ObservationIgnored var viewportSize = CGSize(width: 1, height: 1)
+    @ObservationIgnored var viewportSize = CGSize(width: 1, height: 1) {
+        // The labels take up more or less of the view now.
+        didSet { if tires != nil, selection != nil { turnToSelection() } }
+    }
 
     @ObservationIgnored private let turntable = Entity()
     @ObservationIgnored private let camera = PerspectiveCamera()
@@ -37,6 +43,10 @@ final class CarScene {
     @ObservationIgnored private var dragStartYaw: Float?
     /// Whether the camera is on the charger, because the Charging button took it there.
     @ObservationIgnored private var isFramingCharger = false
+
+    /// Whether the camera went overhead by itself, to show the pressures.
+    @ObservationIgnored private var isFramingTires = false
+    @ObservationIgnored private var tirePresence = Spring<Float>(0)
 
     // Charging happens in this order, and stops in reverse.
     @ObservationIgnored private var door = Spring<Float>(0)
@@ -76,6 +86,7 @@ final class CarScene {
         content.add(try await Studio.lighting(for: turntable))
 
         updateLights()
+        if let tires { try car.tires.show(tires) }
         settle()
         applyPose()
         updates = content.subscribe(to: SceneEvents.Update.self) { [weak self] event in
@@ -83,7 +94,7 @@ final class CarScene {
         }
     }
 
-    /// Skips to the end of every animation. The car may already be started or charging when it loads.
+    /// Skips to the end of every animation, as the car may have been given its state before it loaded.
     private func settle() {
         turnToSelection()
         yaw = Spring(target.yaw)
@@ -95,6 +106,7 @@ final class CarScene {
         charger = Spring(isCharging ? 1 : 0)
         plug = charger
         flow = charger
+        tirePresence = Spring(tires == nil ? 0 : 1)
     }
 
     private func updateLights() {
@@ -136,6 +148,28 @@ final class CarScene {
             elapsed: reduceMotion ? 0 : dt, camera: camera.position(relativeTo: nil))
     }
 
+    // MARK: Tires
+
+    /// Shows the pressures beside the tires, or takes them away. If they appear while the car is on
+    /// show, the camera goes overhead, where all four can be seen, and comes back afterwards.
+    func setTires(_ new: TirePressures?) {
+        let wereShown = tires != nil
+        tires = new
+        guard let car else { return }
+        // A label that can't be drawn keeps its last value rather than bringing the car down.
+        if let new { try? car.tires.show(new) }
+        guard wereShown != (new != nil) else { return }
+        if new != nil {
+            let isThere = selection == .top
+            show(.top)
+            isFramingTires = !isThere
+        } else if isFramingTires, selection == .top {
+            show(nil)
+        } else {
+            turnToSelection()
+        }
+    }
+
     // MARK: Turning the car
 
     /// Nil goes back to the three-quarter view.
@@ -143,6 +177,7 @@ final class CarScene {
         selection = angle
         if angle == nil { target.yaw = Pose.threeQuarter(size: size).yaw }
         isFramingCharger = false
+        isFramingTires = false
         dragStartYaw = nil
         turnToSelection()
     }
@@ -163,13 +198,19 @@ final class CarScene {
     private func turnToSelection() {
         guard car != nil else { return }
         if let selection {
-            turn(to: selection.pose(size: size, isCharging: isCharging))
+            turn(to: selection.pose(size: size, isCharging: isCharging, labelWidth: labelWidth))
         } else if isFramingCharger, isCharging {
             turn(to: .charging)
         } else {
             // Coming back from the charger, or from a free spin, which keeps its angle.
             turn(to: .threeQuarter(yaw: isFramingCharger ? Pose.threeQuarter(size: size).yaw : target.yaw, size: size, isCharging: isCharging))
         }
+    }
+
+    /// How much of the width of the view a tire's label takes up.
+    private var labelWidth: Float {
+        guard let car, tires != nil else { return 0 }
+        return car.tires.labelWidth / Float(max(viewportSize.width, 1))
     }
 
     private func turn(to pose: Pose) {
@@ -189,6 +230,7 @@ final class CarScene {
         distance?.move(to: fittingDistance(for: target), smoothTime: time, dt: dt)
 
         brightness.move(to: isStarted ? 1 : 0, smoothTime: 0.12, dt: dt)
+        tirePresence.move(to: tires == nil ? 0 : 1, smoothTime: reduceMotion ? 0 : 0.2, dt: dt)
         applyPose()
         stepCharging(dt)
     }
@@ -205,6 +247,9 @@ final class CarScene {
         let (rise, reach) = (sin(pitch.value), cos(pitch.value))
         camera.look(at: .zero, from: [0, rise * away, reach * away], upVector: [0, reach, -rise], relativeTo: nil)
         car?.glow.update(brightness: brightness.value, camera: camera.position(relativeTo: nil))
+        car?.tires.update(
+            presence: tirePresence.value, camera: camera,
+            pointSize: 2 * tan(Self.fieldOfView / 2 * .pi / 180) / Float(max(viewportSize.width, 1)))
     }
 
     private func fittingDistance(for pose: Pose) -> Float {

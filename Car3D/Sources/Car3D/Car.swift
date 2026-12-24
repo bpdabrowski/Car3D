@@ -18,6 +18,7 @@ struct Car {
     let lamps: [Lamp]
     let glow: LampGlow
     let chargePort: ChargePort
+    let tires: TireIndicators
     private let body: Entity
     private let factoryPaint: PhysicallyBasedMaterial
 
@@ -32,7 +33,9 @@ struct Car {
         let (body, paint) = try paintedBody(of: entity)
         let chargePort = try ChargePort(paint: paint)
         entity.addChild(chargePort.entity)
-        return Car(entity: entity, size: size, lamps: lamps, glow: glow, chargePort: chargePort, body: body, factoryPaint: paint)
+        return Car(
+            entity: entity, size: size, lamps: lamps, glow: glow, chargePort: chargePort,
+            tires: try TireIndicators(on: entity), body: body, factoryPaint: paint)
     }
 
     /// Paints the body, and the door of the charge port to match.

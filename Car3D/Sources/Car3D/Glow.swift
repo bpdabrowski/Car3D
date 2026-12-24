@@ -33,11 +33,12 @@ extension UnlitMaterial {
 }
 
 extension CGGradient {
-    /// A colour that fades to nothing at the rim. `alpha` takes the distance from the middle, 0 to 1.
-    static func glow(_ color: SIMD3<Double>, _ alpha: (Double) -> Double) -> CGGradient {
+    /// A colour whose `alpha` depends on the distance from the middle, 0 to 1. It also fades to
+    /// nothing at the rim, unless told that `alpha` does that itself.
+    static func glow(_ color: SIMD3<Double>, fades: Bool = true, _ alpha: (Double) -> Double) -> CGGradient {
         let distances = (0...40).map { Double($0) / 40 }
         let colors = distances.map { distance in
-            let fade = (1 - distance) * (1 - distance)
+            let fade = fades ? (1 - distance) * (1 - distance) : 1
             return CGColor(red: color.x, green: color.y, blue: color.z, alpha: alpha(distance) * fade)
         }
         return CGGradient(colorsSpace: nil, colors: colors as CFArray, locations: distances.map { CGFloat($0) })!

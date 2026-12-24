@@ -7,13 +7,17 @@ struct ContentView: View {
     @State private var isStarted = false
     @State private var isCharging = false
     @State private var paint = PaintColor.cyberOrange
+    @State private var showsTires = false
     @State private var angle: CarAngle?
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            CarView(isStarted: isStarted, isCharging: isCharging, paint: paint, angle: $angle)
+            CarView(
+                isStarted: isStarted, isCharging: isCharging, paint: paint, tires: showsTires ? Self.sampleTires : nil,
+                angle: $angle
+            )
                 .ignoresSafeArea(edges: .horizontal)
             controls
                 .padding(.horizontal)
@@ -28,6 +32,7 @@ struct ContentView: View {
         .sensoryFeedback(.selection, trigger: paint)
         .sensoryFeedback(.impact, trigger: isStarted)
         .sensoryFeedback(.impact, trigger: isCharging)
+        .sensoryFeedback(.selection, trigger: showsTires)
     }
 
     @ViewBuilder
@@ -82,8 +87,9 @@ struct ContentView: View {
     @ViewBuilder
     private var controls: some View {
         if verticalSizeClass == .compact {
-            HStack {
+            HStack(spacing: 5) {
                 ForEach(CarAngle.allCases) { button(for: $0) }
+                tiresButton
                 chargingButton
                 startStopButton
             }
@@ -92,7 +98,7 @@ struct ContentView: View {
                 HStack { button(for: .front); button(for: .rear) }
                 HStack { button(for: .driverSide); button(for: .passengerSide) }
                 HStack { button(for: .top); button(for: .chargePort) }
-                HStack { chargingButton; startStopButton }
+                HStack { tiresButton; chargingButton; startStopButton }
             }
             .frame(maxWidth: 520)
         }
@@ -132,6 +138,22 @@ struct ContentView: View {
         .accessibilityValue(isCharging ? "On" : "Off")
     }
 
+    /// Shows or hides the tire pressures.
+    private var tiresButton: some View {
+        Button {
+            showsTires.toggle()
+        } label: {
+            label("Tires", icon: nil, fill: showsTires ? .accentColor : nil)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(showsTires ? "On" : "Off")
+    }
+
+    private static let sampleTires = TirePressures(
+        frontLeft: TirePressure("36"), frontRight: TirePressure("35"),
+        rearLeft: TirePressure("28", status: .low), rearRight: TirePressure("36"))
+
     /// The colour of the electricity in the cord.
     private static let neon = Color(red: 0.76, green: 1, blue: 0.04)
 
@@ -147,7 +169,7 @@ struct ContentView: View {
                 .multilineTextAlignment(.center)
         }
         .font((isCompact ? Font.footnote : .body).weight(.medium))
-        .padding(.horizontal, isCompact ? 4 : 8)
+        .padding(.horizontal, isCompact ? 2 : 8)
         .frame(maxWidth: .infinity, minHeight: 48)
         .foregroundStyle(text)
         .background(fill ?? .white.opacity(0.16), in: .rect(cornerRadius: 12))

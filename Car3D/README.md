@@ -31,9 +31,33 @@ starts or stops without the app, and does nothing if a command fails.
 | `isStarted` | Turns the headlights and taillights on. |
 | `isCharging` | Brings the charger in, plugs it in, and moves the camera there. If it is true from the start, the car appears already plugged in. |
 | `paint` | Black if left out. For another colour, pass one such as `.grabberBlue`. The package has no colour picker: the one in the demo app is built from `PaintColor.all`. You can also make your own: `PaintColor` is `Decodable`, so it can come from a server. |
+| `tires` | The pressures to show beside the tires, or nil for none. When they appear, the camera goes overhead, where all four can be seen. |
 | `angle` | A binding to turn the car: `.front`, `.rear`, `.driverSide`, `.passengerSide`, `.top`, `.chargePort`, or nil for the three-quarter view. Goes back to nil when the user drags the car. |
 
-`paint` and `angle` are optional. `ContentView.swift` in the MachEViewer app uses all four.
+`paint`, `tires` and `angle` are optional. `ContentView.swift` in the MachEViewer app uses them all.
+
+### Tire pressures
+
+```swift
+CarView(
+    isStarted: car.isRunning,
+    isCharging: car.isCharging,
+    tires: TirePressures(
+        frontLeft: TirePressure("36 psi"),
+        frontRight: TirePressure("35 psi"),
+        rearLeft: TirePressure("28 psi", status: .low),
+        rearRight: TirePressure("36 psi")
+    )
+)
+```
+
+The app decides the units, the wording and what counts as low: `CarView` shows the text as it is.
+Normal pressures are green. A tire that is `.low` glows amber, and its label gets a warning sign.
+Left is the driver's side.
+
+Pass nil when the pressures shouldn't show, such as when the user leaves a tire screen. If they are
+there from the start, the car appears in its usual view, with the labels of the tires that face the
+user. Pass `angle` as well to choose the view yourself.
 
 In a UIKit app, wrap it in a `UIHostingController`, and set its `rootView` again when the state changes.
 
@@ -45,5 +69,6 @@ In a UIKit app, wrap it in a `UIHostingController`, and set its `rootView` again
 - `Charger.usdz`: "EV Charger - Generic low poly" by LagzDesign, CC BY 4.0. Credit the author.
   https://sketchfab.com/3d-models/ev-charger-generic-low-poly-dd82fa534ef44037b840943a9c4f1fa7
 
-The positions of the lamps, the paint and the charge port are measured on this `MachE.usdz`, so a
-different car model needs its own: see `Lamp.swift`, `Car.swift` and `ChargePort.swift`.
+The positions of the lamps, the paint, the charge port and the wheels are measured on this `MachE.usdz`, so a
+different car model needs its own: see `Lamp.swift`, `Car.swift`, `ChargePort.swift`
+and `TireIndicators.swift`.
