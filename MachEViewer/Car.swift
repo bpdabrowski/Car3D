@@ -16,7 +16,7 @@ struct Car {
     let size: SIMD3<Float>
     /// Headlights and taillights.
     let lamps: [Lamp]
-    let glow: HeadlightGlow
+    let glow: LampGlow
     let chargePort: ChargePort
     private let body: Entity
     private let factoryPaint: PhysicallyBasedMaterial
@@ -28,7 +28,7 @@ struct Car {
         let entity = Entity.standing(try await Entity(named: "MachE"), extent: 4.743, along: 2)
         let size = entity.visualBounds(relativeTo: entity).extents
         let lamps = try Lamp.machE(in: entity)
-        let glow = try HeadlightGlow(on: entity, size: size)
+        let glow = try LampGlow(on: entity, size: size)
         let (body, paint) = try paintedBody(of: entity)
         let chargePort = try ChargePort(paint: paint)
         entity.addChild(chargePort.entity)
