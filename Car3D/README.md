@@ -20,7 +20,7 @@ CarView(isStarted: car.isRunning, charge: car.chargeState)
 If the app lists its packages in a `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/bpdabrowski/Car3D", exact: "0.2.0")
+.package(url: "https://github.com/bpdabrowski/Car3D", exact: "0.3.0")
 .product(name: "Car3D", package: "Car3D")
 ```
 
@@ -43,8 +43,9 @@ starts or stops without the app, and does nothing if a command fails.
 | `paint` | Black if left out. For another colour, pass one such as `.grabberBlue`. The package has no colour picker: the one in the demo app is built from `PaintColor.all`. You can also make your own: `PaintColor` is `Decodable`, so it can come from a server. |
 | `tires` | The pressures to show beside the tires, or nil for none. When they appear, the camera goes overhead, where all four can be seen. |
 | `angle` | A binding to turn the car: `.front`, `.rear`, `.driverSide`, `.passengerSide`, `.top`, `.chargePort`, or nil for the default view. What it holds at the start is where the car starts. Goes back to nil when the user drags the car. |
+| `camera` | A `CarCamera`, for buttons that reset the view: see below. |
 
-`defaultView`, `paint`, `tires` and `angle` are optional. `ContentView.swift` in the MachEViewer app uses them all.
+`defaultView`, `paint`, `tires`, `angle` and `camera` are optional. `ContentView.swift` in the MachEViewer app uses them all.
 
 ### Charging
 
@@ -75,6 +76,25 @@ sometimes draws the glow of the lights and the cord in white.
 
 An app that only knows whether the car is charging can pass `isCharging: car.isCharging` instead of
 `charge`.
+
+### Resetting the view
+
+Users can drag the car round. To let them go back with a button, make a `CarCamera`, pass it to the
+view, and call it from the button:
+
+```swift
+@State private var camera = CarCamera()
+
+CarView(isStarted: car.isRunning, charge: car.chargeState, camera: camera)
+Button("Reset") { camera.reset() }
+Button("Show Charger") { camera.resetToCharging() }
+```
+
+- `reset()` goes back to the default view: the `defaultView` of that `CarView`.
+- `resetToCharging()` goes to the charger's view, whatever the default is. If the car is unplugged,
+  the charger comes in, and stays until `reset()` or until `defaultView` changes.
+
+Both also set `angle` back to nil. Give each `CarView` its own `CarCamera`.
 
 ### Tire pressures
 

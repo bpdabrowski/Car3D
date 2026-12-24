@@ -13,7 +13,9 @@ final class CarScene {
     }
     private(set) var charge = ChargeState.unplugged
     private(set) var defaultView = DefaultView.automatic
-    /// Whether the camera is on the charger, because it goes there by default.
+    /// Whether the app asked for the charger's view, though it isn't the default.
+    @ObservationIgnored private var isChargerRequested = false
+    /// Whether the camera is on the charger, because it goes there by default or was asked to.
     private(set) var isFramingCharger = false
     var paint = PaintColor.shadowBlack {
         didSet { car?.setPaint(paint) }
@@ -122,7 +124,7 @@ final class CarScene {
 
     private var isPluggedIn: Bool { charge != .unplugged }
     /// Whether the charger is there, or on its way.
-    private var hasCharger: Bool { isPluggedIn || defaultView == .charging }
+    private var hasCharger: Bool { isPluggedIn || defaultView == .charging || isChargerRequested }
 
     /// Plugs the car in or unplugs it, and turns the electricity on or off. This brings the charger
     /// in if it isn't there, and the camera goes to it.
@@ -137,6 +139,7 @@ final class CarScene {
     func setDefaultView(_ new: DefaultView) {
         guard new != defaultView else { return }
         defaultView = new
+        isChargerRequested = false
         chargerChanged(isArriving: new == .charging)
     }
 
@@ -207,6 +210,11 @@ final class CarScene {
         isFramingTires = false
         dragStartYaw = nil
         turnToSelection()
+    }
+
+    func reset(to destination: CarCamera.Destination) {
+        isChargerRequested = destination == .charging
+        show(nil)
     }
 
     /// Drags spin the car freely, in the full-vehicle framing.

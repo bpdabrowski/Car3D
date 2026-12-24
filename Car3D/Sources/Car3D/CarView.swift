@@ -17,6 +17,7 @@ public struct CarView: View {
     private let defaultView: DefaultView
     private let paint: PaintColor
     private let tires: TirePressures?
+    private let camera: CarCamera?
     @Binding private var angle: CarAngle?
 
     @State private var scene = CarScene()
@@ -38,26 +39,28 @@ public struct CarView: View {
     ///     itself when the user drags the car, or when the camera goes to the charger, and `.top`
     ///     when it goes overhead for the tires. Leave it out
     ///     if the app has no buttons for this.
+    ///   - camera: For buttons that reset the view: see `CarCamera`.
     public init(
         isStarted: Bool, charge: ChargeState, defaultView: DefaultView = .automatic, paint: PaintColor = .shadowBlack,
-        tires: TirePressures? = nil, angle: Binding<CarAngle?> = .constant(nil)
+        tires: TirePressures? = nil, angle: Binding<CarAngle?> = .constant(nil), camera: CarCamera? = nil
     ) {
         self.isStarted = isStarted
         self.charge = charge
         self.defaultView = defaultView
         self.paint = paint
         self.tires = tires
+        self.camera = camera
         _angle = angle
     }
 
     /// For apps that only know whether the car is charging: when it isn't, it is shown unplugged.
     public init(
         isStarted: Bool, isCharging: Bool, defaultView: DefaultView = .automatic, paint: PaintColor = .shadowBlack,
-        tires: TirePressures? = nil, angle: Binding<CarAngle?> = .constant(nil)
+        tires: TirePressures? = nil, angle: Binding<CarAngle?> = .constant(nil), camera: CarCamera? = nil
     ) {
         self.init(
             isStarted: isStarted, charge: isCharging ? .charging : .unplugged, defaultView: defaultView, paint: paint,
-            tires: tires, angle: angle)
+            tires: tires, angle: angle, camera: camera)
     }
 
     public var body: some View {
@@ -73,6 +76,9 @@ public struct CarView: View {
                 if angle != scene.selection { scene.show(angle) }
             }
             .onChange(of: scene.selection) { angle = scene.selection }
+            .onChange(of: camera?.request) {
+                if let request = camera?.request { scene.reset(to: request.destination) }
+            }
     }
 
     private var model: some View {

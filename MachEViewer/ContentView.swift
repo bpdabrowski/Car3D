@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var paint = PaintColor.cyberOrange
     @State private var showsTires = false
     @State private var angle: CarAngle?
+    @State private var camera = CarCamera()
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
@@ -18,9 +19,10 @@ struct ContentView: View {
             header
             CarView(
                 isStarted: isStarted, charge: charge, defaultView: isOnEnergyTab ? .charging : .automatic, paint: paint,
-                tires: showsTires ? Self.sampleTires : nil, angle: $angle
+                tires: showsTires ? Self.sampleTires : nil, angle: $angle, camera: camera
             )
                 .ignoresSafeArea(edges: .horizontal)
+                .overlay(alignment: .bottomTrailing) { resetButtons }
             controls
                 .padding(.horizontal)
                 .padding(.bottom, 12)
@@ -85,6 +87,28 @@ struct ContentView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Color")
+    }
+
+    /// Take the camera back to the default view, or to the charger.
+    private var resetButtons: some View {
+        HStack {
+            resetButton("Reset View", icon: "arrow.counterclockwise") { camera.reset() }
+            resetButton("Reset to Charging", icon: "ev.charger") { camera.resetToCharging() }
+        }
+        .padding(.trailing)
+        .padding(.bottom, 8)
+    }
+
+    private func resetButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.body.weight(.medium))
+                .frame(width: 44, height: 44)
+                .background(.white.opacity(0.16), in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     @ViewBuilder
