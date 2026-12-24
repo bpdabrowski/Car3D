@@ -11,8 +11,10 @@ final class CarScene {
     var isStarted = false {
         didSet { updateLights() }
     }
-    /// Whether the charger is there and plugged in, or on its way.
-    private(set) var isCharging = false
+    private(set) var charge = ChargeState.unplugged
+    private(set) var defaultView = DefaultView.automatic
+    /// Whether the camera is on the charger, because it goes there by default.
+    private(set) var isFramingCharger = false
     var paint = PaintColor.shadowBlack {
         didSet { car?.setPaint(paint) }
     }
@@ -44,9 +46,6 @@ final class CarScene {
     @ObservationIgnored private var brightness = Spring<Float>(0)
     @ObservationIgnored private var steering = Spring<Float>(0)
     @ObservationIgnored private var dragStartYaw: Float?
-    /// Whether the camera is on the charger, because the Charging button took it there.
-    @ObservationIgnored private var isFramingCharger = false
-
     /// Whether the camera went overhead by itself, to show the pressures.
     @ObservationIgnored private var isFramingTires = false
     @ObservationIgnored private var tirePresence = Spring<Float>(0)
@@ -54,6 +53,8 @@ final class CarScene {
     // Charging happens in this order, and stops in reverse.
     @ObservationIgnored private var door = Spring<Float>(0)
     @ObservationIgnored private var charger = Spring<Float>(0)
+    /// How far the plug is on its way from the charger to the car.
+    @ObservationIgnored private var carried = Spring<Float>(0)
     @ObservationIgnored private var plug = Spring<Float>(0)
     @ObservationIgnored private var flow = Spring<Float>(0)
 
@@ -76,7 +77,7 @@ final class CarScene {
         self.car = car
         car.setPaint(paint)
         size = car.size
-        target = .threeQuarter(yaw: target.yaw, size: size, isCharging: isCharging)
+        target = .threeQuarter(yaw: target.yaw, size: size, hasCharger: hasCharger)
         focus = Spring(target.focus)
         turntable.addChild(car.entity)
         turntable.addChild(try Studio.groundShadow(under: size))
@@ -105,10 +106,11 @@ final class CarScene {
         steering = Spring(target.steering)
         distance = nil
         brightness = Spring(isStarted ? 1 : 0)
-        door = Spring(isCharging || selection == .chargePort ? 1 : 0)
-        charger = Spring(isCharging ? 1 : 0)
-        plug = charger
-        flow = charger
+        door = Spring(isPluggedIn || selection == .chargePort ? 1 : 0)
+        charger = Spring(hasCharger ? 1 : 0)
+        carried = Spring(isPluggedIn ? 1 : 0)
+        plug = carried
+        flow = Spring(charge == .charging ? 1 : 0)
         tirePresence = Spring(tires == nil ? 0 : 1)
     }
 
@@ -118,28 +120,49 @@ final class CarScene {
 
     // MARK: Charging
 
-    /// Brings the charger in and plugs it into the car, or unplugs it and takes it away.
-    func setCharging(_ isOn: Bool) {
-        guard isOn != isCharging else { return }
-        isCharging = isOn
+    private var isPluggedIn: Bool { charge != .unplugged }
+    /// Whether the charger is there, or on its way.
+    private var hasCharger: Bool { isPluggedIn || defaultView == .charging }
+
+    /// Plugs the car in or unplugs it, and turns the electricity on or off. This brings the charger
+    /// in if it isn't there, and the camera goes to it.
+    func setCharge(_ new: ChargeState) {
+        guard new != charge else { return }
+        let hadCharger = hasCharger
+        charge = new
+        chargerChanged(isArriving: hasCharger && !hadCharger)
+    }
+
+    /// Changing this to the charger takes the camera there, whatever it was showing.
+    func setDefaultView(_ new: DefaultView) {
+        guard new != defaultView else { return }
+        defaultView = new
+        chargerChanged(isArriving: new == .charging)
+    }
+
+    private func chargerChanged(isArriving: Bool) {
         dragStartYaw = nil
-        if isCharging {
+        if isArriving {
             selection = nil
             isFramingCharger = true
         }
-        // When it stops, the camera stays on the charger until that has gone.
-        if isCharging || !isFramingCharger { turnToSelection() }
+        // When the charger leaves, the camera stays on it until it has gone.
+        if hasCharger || !isFramingCharger { turnToSelection() }
     }
 
     private func stepCharging(_ dt: Float) {
         func ease(_ time: Float) -> Float { reduceMotion ? 0 : time }
         let isPlugOut = plug.value < 0.03
-        door.move(to: isCharging || !isPlugOut || selection == .chargePort ? 1 : 0, smoothTime: ease(0.25), dt: dt)
-        charger.move(to: isCharging || !isPlugOut ? 1 : 0, smoothTime: ease(0.18), dt: dt)
-        plug.move(to: isCharging ? (door.value > 0.9 ? 1 : 0) : (flow.value > 0.1 ? plug.value : 0), smoothTime: ease(0.28), dt: dt)
-        flow.move(to: isCharging && plug.value > 0.985 ? 1 : 0, smoothTime: ease(0.2), dt: dt)
+        // A charger that arrives to be plugged in brings its plug along, right in front of the port.
+        if charger.value < 0.01 { carried = Spring(isPluggedIn ? 1 : 0) }
+        door.move(to: isPluggedIn || !isPlugOut || selection == .chargePort ? 1 : 0, smoothTime: ease(0.25), dt: dt)
+        charger.move(to: hasCharger || !isPlugOut ? 1 : 0, smoothTime: ease(0.18), dt: dt)
+        carried.move(to: isPluggedIn || !isPlugOut ? 1 : 0, smoothTime: ease(0.35), dt: dt)
+        let canPlugIn = door.value > 0.9 && carried.value > 0.97
+        plug.move(to: isPluggedIn ? (canPlugIn ? 1 : 0) : (flow.value > 0.1 ? plug.value : 0), smoothTime: ease(0.28), dt: dt)
+        flow.move(to: charge == .charging && plug.value > 0.985 ? 1 : 0, smoothTime: ease(0.2), dt: dt)
 
-        if isFramingCharger, !isCharging, charger.value < 0.15 {
+        if isFramingCharger, !hasCharger, charger.value < 0.15 {
             turnToSelection()
             isFramingCharger = false
         }
@@ -147,7 +170,7 @@ final class CarScene {
         car?.chargePort.setOpen(door.value)
         car?.chargePort.setCharging(flow.value > 0.5)
         station?.update(
-            presence: charger.value, plugged: plug.value, flow: flow.value,
+            presence: charger.value, carried: carried.value, plugged: plug.value, flow: flow.value,
             elapsed: reduceMotion ? 0 : dt, camera: camera.position(relativeTo: nil))
     }
 
@@ -175,12 +198,12 @@ final class CarScene {
 
     // MARK: Turning the car
 
-    /// Nil goes back to the three-quarter view.
+    /// Nil goes back to the default view.
     func show(_ angle: CarAngle?) {
         selection = angle
         if angle == nil { target.yaw = Pose.threeQuarter(size: size).yaw }
         // The charger can't be seen from the three-quarter view, so that waits until it has gone.
-        isFramingCharger = angle == nil && isCharging
+        isFramingCharger = angle == nil && hasCharger
         isFramingTires = false
         dragStartYaw = nil
         turnToSelection()
@@ -193,7 +216,7 @@ final class CarScene {
             selection = nil
             isFramingCharger = false
         }
-        target = .threeQuarter(yaw: dragStartYaw! + Float(points) * 0.008, size: size, isCharging: isCharging)
+        target = .threeQuarter(yaw: dragStartYaw! + Float(points) * 0.008, size: size, hasCharger: hasCharger)
     }
 
     func endDrag() { dragStartYaw = nil }
@@ -202,12 +225,12 @@ final class CarScene {
     private func turnToSelection() {
         guard car != nil else { return }
         if let selection {
-            turn(to: selection.pose(size: size, isCharging: isCharging, labelWidth: labelWidth))
-        } else if isFramingCharger, isCharging {
+            turn(to: selection.pose(size: size, hasCharger: hasCharger, isPluggedIn: isPluggedIn, labelWidth: labelWidth))
+        } else if isFramingCharger, hasCharger {
             turn(to: .charging)
         } else {
             // Coming back from the charger, or from a free spin, which keeps its angle.
-            turn(to: .threeQuarter(yaw: isFramingCharger ? Pose.threeQuarter(size: size).yaw : target.yaw, size: size, isCharging: isCharging))
+            turn(to: .threeQuarter(yaw: isFramingCharger ? Pose.threeQuarter(size: size).yaw : target.yaw, size: size, hasCharger: hasCharger))
         }
     }
 

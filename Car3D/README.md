@@ -12,7 +12,7 @@ the state it is given, and animates when that changes.
 ```swift
 import Car3D
 
-CarView(isStarted: car.isRunning, isCharging: car.isCharging)
+CarView(isStarted: car.isRunning, charge: car.chargeState)
     .frame(height: 320)
     .background(.black)
 ```
@@ -38,19 +38,50 @@ starts or stops without the app, and does nothing if a command fails.
 | Parameter | What it does |
 | --- | --- |
 | `isStarted` | Turns the headlights and taillights on. |
-| `isCharging` | Brings the charger in, plugs it in, and moves the camera there. If it is true from the start, the car appears already plugged in. |
+| `charge` | `.unplugged`, `.pluggedIn` or `.charging`: see below. Plugging in brings the charger in and moves the camera there. If the car is plugged in from the start, it appears that way. |
+| `defaultView` | Where the car is shown from while `angle` is nil. `.automatic`, if left out: a low three-quarter view from the passenger's side, or the charger while the car is plugged in. `.charging`: always the charger. |
 | `paint` | Black if left out. For another colour, pass one such as `.grabberBlue`. The package has no colour picker: the one in the demo app is built from `PaintColor.all`. You can also make your own: `PaintColor` is `Decodable`, so it can come from a server. |
 | `tires` | The pressures to show beside the tires, or nil for none. When they appear, the camera goes overhead, where all four can be seen. |
-| `angle` | A binding to turn the car: `.front`, `.rear`, `.driverSide`, `.passengerSide`, `.top`, `.chargePort`, or nil for the default: a low three-quarter view from the passenger's side, or the charger while the car charges. What it holds at the start is where the car starts. Goes back to nil when the user drags the car. |
+| `angle` | A binding to turn the car: `.front`, `.rear`, `.driverSide`, `.passengerSide`, `.top`, `.chargePort`, or nil for the default view. What it holds at the start is where the car starts. Goes back to nil when the user drags the car. |
 
-`paint`, `tires` and `angle` are optional. `ContentView.swift` in the MachEViewer app uses them all.
+`defaultView`, `paint`, `tires` and `angle` are optional. `ContentView.swift` in the MachEViewer app uses them all.
+
+### Charging
+
+| `charge` | What it shows |
+| --- | --- |
+| `.unplugged` | The plug hangs on the charger. The charger is only there with `defaultView: .charging`. |
+| `.pluggedIn` | The plug is in the car, and the cord is dark. |
+| `.charging` | The plug is in the car, and green pulses run along the cord. |
+
+On a screen about energy, make the charger's view the default. The car then starts there in all
+three states, and the plug moves between the charger and the car when the state changes:
+
+```swift
+CarView(isStarted: car.isRunning, charge: car.chargeState, defaultView: .charging)
+```
+
+If one `CarView` stays on screen while the user switches tabs, change it along with the tab, and the
+camera goes to the charger and back:
+
+```swift
+CarView(isStarted: car.isRunning, charge: car.chargeState, defaultView: tab == .energy ? .charging : .automatic)
+```
+
+While the car is plugged in, `.automatic` shows the charger too.
+
+A `CarView` in each tab works as well. Avoid showing more than two on screen at once: RealityKit then
+sometimes draws the glow of the lights and the cord in white.
+
+An app that only knows whether the car is charging can pass `isCharging: car.isCharging` instead of
+`charge`.
 
 ### Tire pressures
 
 ```swift
 CarView(
     isStarted: car.isRunning,
-    isCharging: car.isCharging,
+    charge: car.chargeState,
     tires: TirePressures(
         frontLeft: TirePressure("36 psi"),
         frontRight: TirePressure("35 psi"),

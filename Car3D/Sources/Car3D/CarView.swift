@@ -4,12 +4,17 @@ import SwiftUI
 /// The car in 3D. It has no buttons of its own: it shows whatever state it is given, and animates
 /// when that changes.
 ///
-///     CarView(isStarted: car.isRunning, isCharging: car.isCharging, angle: $angle)
+///     CarView(isStarted: car.isRunning, charge: car.chargeState, angle: $angle)
+///
+/// On a screen about energy, start with the charger in view, whether or not the car is plugged in:
+///
+///     CarView(isStarted: car.isRunning, charge: car.chargeState, defaultView: .charging)
 ///
 /// The background is clear. The glow of the lights and the cord looks best over something dark.
 public struct CarView: View {
     private let isStarted: Bool
-    private let isCharging: Bool
+    private let charge: ChargeState
+    private let defaultView: DefaultView
     private let paint: PaintColor
     private let tires: TirePressures?
     @Binding private var angle: CarAngle?
@@ -20,25 +25,39 @@ public struct CarView: View {
 
     /// - Parameters:
     ///   - isStarted: Turns the headlights and taillights on.
-    ///   - isCharging: Brings the charger in and plugs it into the car. The camera goes there too.
-    ///     If this is already true when the view appears, the car is plugged in from the start.
+    ///   - charge: Whether the car is plugged in, and whether it is charging. Plugging it in brings
+    ///     the charger in, and the camera goes there too. If the car is already plugged in when the
+    ///     view appears, it is shown that way from the start.
+    ///   - defaultView: Where the car is shown from while `angle` is nil. With `.charging` that is
+    ///     the charger's view, and the charger is always there: while the car is unplugged, the plug
+    ///     hangs on the charger. If this changes to `.charging`, the camera goes there.
     ///   - paint: The colour of the car. Black if left out.
     ///   - tires: The pressures to show beside the tires, or nil for none. When they appear, the
     ///     camera goes overhead, where all four can be seen.
-    ///   - angle: Set this to turn the car, or to nil for the three-quarter view, which is the
-    ///     charger's view while the car charges. It becomes nil by
+    ///   - angle: Set this to turn the car, or to nil for the default view. It becomes nil by
     ///     itself when the user drags the car, or when the camera goes to the charger, and `.top`
     ///     when it goes overhead for the tires. Leave it out
     ///     if the app has no buttons for this.
     public init(
-        isStarted: Bool, isCharging: Bool, paint: PaintColor = .shadowBlack, tires: TirePressures? = nil,
-        angle: Binding<CarAngle?> = .constant(nil)
+        isStarted: Bool, charge: ChargeState, defaultView: DefaultView = .automatic, paint: PaintColor = .shadowBlack,
+        tires: TirePressures? = nil, angle: Binding<CarAngle?> = .constant(nil)
     ) {
         self.isStarted = isStarted
-        self.isCharging = isCharging
+        self.charge = charge
+        self.defaultView = defaultView
         self.paint = paint
         self.tires = tires
         _angle = angle
+    }
+
+    /// For apps that only know whether the car is charging: when it isn't, it is shown unplugged.
+    public init(
+        isStarted: Bool, isCharging: Bool, defaultView: DefaultView = .automatic, paint: PaintColor = .shadowBlack,
+        tires: TirePressures? = nil, angle: Binding<CarAngle?> = .constant(nil)
+    ) {
+        self.init(
+            isStarted: isStarted, charge: isCharging ? .charging : .unplugged, defaultView: defaultView, paint: paint,
+            tires: tires, angle: angle)
     }
 
     public var body: some View {
@@ -46,7 +65,8 @@ public struct CarView: View {
             .onChange(of: reduceMotion, initial: true) { scene.reduceMotion = reduceMotion }
             .onChange(of: paint, initial: true) { scene.paint = paint }
             .onChange(of: isStarted, initial: true) { scene.isStarted = isStarted }
-            .onChange(of: isCharging, initial: true) { scene.setCharging(isCharging) }
+            .onChange(of: charge, initial: true) { scene.setCharge(charge) }
+            .onChange(of: defaultView, initial: true) { scene.setDefaultView(defaultView) }
             .onChange(of: tires, initial: true) { scene.setTires(tires) }
             // After the ones that move the camera: an angle given at the same time wins.
             .onChange(of: angle, initial: true) {
@@ -94,7 +114,7 @@ public struct CarView: View {
     }
 
     private var spokenState: String {
-        let view = scene.selection?.title ?? "Three-quarter view"
-        return [view, isCharging ? "charging" : nil, tires?.spoken].compactMap(\.self).joined(separator: ", ")
+        let view = scene.selection?.title ?? (scene.isFramingCharger ? "Charger view" : "Three-quarter view")
+        return [view, charge.spoken, tires?.spoken].compactMap(\.self).joined(separator: ", ")
     }
 }

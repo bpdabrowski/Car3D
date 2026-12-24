@@ -3,12 +3,13 @@ import RealityKit
 import UIKit
 
 /// The cord from the charger to the plug. It bends to follow the plug, and carries pulses of neon
-/// light toward the car.
+/// light toward the car while electricity flows.
 @MainActor
 final class ChargingCord {
     let entity = Entity()
 
     private let outlet: SIMD3<Float>
+    private let loop: [SIMD3<Float>]
     private let tube: DynamicMesh, light: DynamicMesh
     private let lightEntity: ModelEntity
     /// The light the cord casts on the ground.
@@ -24,9 +25,11 @@ final class ChargingCord {
     /// Metres between pulses, and metres they move per second.
     private static let spacing: Float = 0.62, speed: Float = 0.85
 
-    /// `outlet` is where the cord leaves the charger.
-    init(outlet: SIMD3<Float>) throws {
+    /// `outlet` is where the cord leaves the charger. `loop` are the points that pull it into a loop
+    /// while the plug is in its holder.
+    init(outlet: SIMD3<Float>, loop: [SIMD3<Float>]) throws {
         self.outlet = outlet
+        self.loop = loop
         tube = try DynamicMesh(rows: Self.steps + 1, columns: Self.sides + 1)
         light = try DynamicMesh(rows: Self.steps + 1, columns: 2)
 
@@ -44,12 +47,15 @@ final class ChargingCord {
         entity.addChild(lightEntity)
     }
 
-    /// `tail` is the back of the plug, and `direction` the way the cord leaves it. `camera` is in
-    /// the coordinates of the cord. Returns how brightly a pulse is arriving at the plug.
-    func update(tail: SIMD3<Float>, direction: SIMD3<Float>, flow: Float, elapsed: Float, camera: SIMD3<Float>) -> Float {
+    /// `tail` is the back of the plug, and `direction` the way the cord leaves it. `carried` runs from
+    /// 0 with the plug in its holder to 1 with it at the car. `camera` is in the coordinates of the
+    /// cord. Returns how brightly a pulse is arriving at the plug.
+    func update(
+        tail: SIMD3<Float>, direction: SIMD3<Float>, carried: Float, flow: Float, elapsed: Float, camera: SIMD3<Float>
+    ) -> Float {
         if points.isEmpty || distance(tail, self.tail) > 0.0002 {
             self.tail = tail
-            layCord(direction: direction)
+            layCord(direction: direction, carried: carried)
         }
         for part in [lightEntity, pool] {
             part.isEnabled = flow > 0.01
@@ -64,20 +70,21 @@ final class ChargingCord {
 
     // MARK: Shape
 
-    private func layCord(direction: SIMD3<Float>) {
-        // Drops from the charger, rests on the ground beside the car, and rises to the plug. The
-        // curve would dip below the ground, where it is flattened out instead.
-        let controls = [
+    private func layCord(direction: SIMD3<Float>, carried: Float) {
+        // In its holder, the plug hangs from the end of a loop. At the car, the cord drops from the
+        // charger, rests on the ground beside the car, and rises to the plug. The curve would dip
+        // below the ground, where it is flattened out instead.
+        let hanging = [outlet] + loop + [tail + direction * 0.25 + [0, -0.35, 0], tail]
+        let lying = [
             outlet, outlet + [0, -0.12, -0.22], [outlet.x + 0.1, -0.75, outlet.z - 0.45],
             [tail.x + 1.0, -0.95, tail.z + 0.15], tail + direction * 0.55 + [0, -0.1, 0], tail,
         ]
         let fine = (0...400).map { step -> SIMD3<Float> in
-            var p = controls
             let t = Float(step) / 400
-            while p.count > 1 { p = zip(p, p.dropFirst()).map { $0 + ($1 - $0) * t } }
-            let above = p[0].y - Self.radius
-            p[0].y = Self.radius + (above + (above * above + 0.012).squareRoot()) / 2
-            return p[0]
+            var p = simd_mix(bezier(hanging, at: t), bezier(lying, at: t), .init(repeating: carried))
+            let above = p.y - Self.radius
+            p.y = Self.radius + (above + (above * above + 0.012).squareRoot()) / 2
+            return p
         }
         var travelled: [Float] = [0]
         for (a, b) in zip(fine, fine.dropFirst()) { travelled.append(travelled.last! + distance(a, b)) }
@@ -174,6 +181,14 @@ final class ChargingCord {
             context.drawRadialGradient(glow, startCenter: centre, startRadius: 0, endCenter: centre, endRadius: 128, options: [])
         }
     }
+}
+
+/// The point at `t`, from 0 to 1, on the curve that starts at the first point, ends at the last, and
+/// is pulled toward the ones between.
+func bezier(_ points: [SIMD3<Float>], at t: Float) -> SIMD3<Float> {
+    var p = points
+    while p.count > 1 { p = zip(p, p.dropFirst()).map { $0 + ($1 - $0) * t } }
+    return p[0]
 }
 
 /// A grid of vertices that can be moved every frame.

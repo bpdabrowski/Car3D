@@ -5,7 +5,9 @@ import SwiftUI
 /// the car, and the buttons are the app's own.
 struct ContentView: View {
     @State private var isStarted = false
-    @State private var isCharging = false
+    @State private var charge = ChargeState.unplugged
+    /// Stands for being on an app's energy tab, where the car is shown at the charger.
+    @State private var isOnEnergyTab = false
     @State private var paint = PaintColor.cyberOrange
     @State private var showsTires = false
     @State private var angle: CarAngle?
@@ -15,8 +17,8 @@ struct ContentView: View {
         VStack(spacing: 0) {
             header
             CarView(
-                isStarted: isStarted, isCharging: isCharging, paint: paint, tires: showsTires ? Self.sampleTires : nil,
-                angle: $angle
+                isStarted: isStarted, charge: charge, defaultView: isOnEnergyTab ? .charging : .automatic, paint: paint,
+                tires: showsTires ? Self.sampleTires : nil, angle: $angle
             )
                 .ignoresSafeArea(edges: .horizontal)
             controls
@@ -31,7 +33,8 @@ struct ContentView: View {
         .sensoryFeedback(.selection, trigger: angle) { _, new in new != nil }
         .sensoryFeedback(.selection, trigger: paint)
         .sensoryFeedback(.impact, trigger: isStarted)
-        .sensoryFeedback(.impact, trigger: isCharging)
+        .sensoryFeedback(.impact, trigger: charge)
+        .sensoryFeedback(.selection, trigger: isOnEnergyTab)
         .sensoryFeedback(.selection, trigger: showsTires)
     }
 
@@ -90,7 +93,8 @@ struct ContentView: View {
             HStack(spacing: 5) {
                 ForEach(CarAngle.allCases) { button(for: $0) }
                 tiresButton
-                chargingButton
+                energyButton
+                chargeMenu
                 startStopButton
             }
         } else {
@@ -98,7 +102,8 @@ struct ContentView: View {
                 HStack { button(for: .front); button(for: .rear) }
                 HStack { button(for: .driverSide); button(for: .passengerSide) }
                 HStack { button(for: .top); button(for: .chargePort) }
-                HStack { tiresButton; chargingButton; startStopButton }
+                HStack { tiresButton; energyButton; startStopButton }
+                HStack { ForEach(ChargeState.allCases, id: \.self) { button(for: $0) } }
             }
             .frame(maxWidth: 520)
         }
@@ -126,16 +131,55 @@ struct ContentView: View {
         .accessibilityHint("Turns the headlights and taillights \(isStarted ? "off" : "on")")
     }
 
-    /// Plugs the car into the charger, or unplugs it.
-    private var chargingButton: some View {
+    /// Makes the charger's view the default, or goes back to the usual one.
+    private var energyButton: some View {
         Button {
-            isCharging.toggle()
+            isOnEnergyTab.toggle()
         } label: {
-            label("Charging", icon: "bolt.fill", fill: isCharging ? Self.neon : nil, text: isCharging ? .black : .white)
+            label("Energy", icon: nil, fill: isOnEnergyTab ? .accentColor : nil)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isToggle)
-        .accessibilityValue(isCharging ? "On" : "Off")
+        .accessibilityValue(isOnEnergyTab ? "On" : "Off")
+    }
+
+    /// Unplugs the car, plugs it in, or charges it.
+    private func button(for state: ChargeState) -> some View {
+        let isSelected = charge == state
+        return Button {
+            charge = state
+        } label: {
+            chargeLabel(state, isSelected: isSelected)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// The same choice for landscape, which has no room for three more buttons.
+    private var chargeMenu: some View {
+        Menu {
+            Picker("Charger", selection: $charge) {
+                ForEach(ChargeState.allCases, id: \.self) { Text(Self.title(of: $0)) }
+            }
+        } label: {
+            chargeLabel(charge, isSelected: charge != .unplugged)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func chargeLabel(_ state: ChargeState, isSelected: Bool) -> some View {
+        let isNeon = isSelected && state == .charging
+        return label(
+            Self.title(of: state), icon: state == .charging ? "bolt.fill" : nil,
+            fill: isNeon ? Self.neon : isSelected ? .accentColor : nil, text: isNeon ? .black : .white)
+    }
+
+    private static func title(of state: ChargeState) -> String {
+        switch state {
+        case .unplugged: "Unplugged"
+        case .pluggedIn: "Plugged In"
+        case .charging: "Charging"
+        }
     }
 
     /// Shows or hides the tire pressures.
@@ -168,7 +212,7 @@ struct ContentView: View {
                 .minimumScaleFactor(0.6)
                 .multilineTextAlignment(.center)
         }
-        .font((isCompact ? Font.footnote : .body).weight(.medium))
+        .font((isCompact ? Font.caption : .body).weight(.medium))
         .padding(.horizontal, isCompact ? 2 : 8)
         .frame(maxWidth: .infinity, minHeight: 48)
         .foregroundStyle(text)

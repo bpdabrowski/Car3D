@@ -18,10 +18,10 @@ public enum CarAngle: String, CaseIterable, Identifiable {
         }
     }
 
-    /// How to frame a car of this size. The charge port needs more room with a plug in it, and the
-    /// front and rear with labels beside the tires: `labelWidth` is how much of the width of the view
-    /// one takes up, from 0 to 1.
-    func pose(size: SIMD3<Float>, isCharging: Bool, labelWidth: Float) -> Pose {
+    /// How to frame a car of this size, and the charger if it is there. The charge port needs more
+    /// room with a plug in it, and the front and rear with labels beside the tires: `labelWidth` is
+    /// how much of the width of the view one takes up, from 0 to 1.
+    func pose(size: SIMD3<Float>, hasCharger: Bool, isPluggedIn: Bool, labelWidth: Float) -> Pose {
         let half = size / 2
         let middle = SIMD3<Float>(0, half.y, 0)
         let endWidth = half.x * (labelWidth > 0 ? 1.16 : 1.06) / (1 - 2 * min(labelWidth, 0.35))
@@ -35,12 +35,12 @@ public enum CarAngle: String, CaseIterable, Identifiable {
             // charger stands ahead of the car on that side. The tail is taller than the nose, so it
             // looks bigger from here: the focus is a little behind the middle to even that out.
             return Pose(
-                yaw: .pi, pitch: .pi / 2, focus: isCharging ? [0.6, half.y, 0.75] : [0, half.y, -0.06],
-                halfWidth: isCharging ? 2 : half.x * 1.1, halfHeight: isCharging ? 3.5 : half.z * 1.2, depth: 0)
+                yaw: .pi, pitch: .pi / 2, focus: hasCharger ? [0.6, half.y, 0.75] : [0, half.y, -0.06],
+                halfWidth: hasCharger ? 2 : half.x * 1.1, halfHeight: hasCharger ? 3.5 : half.z * 1.2, depth: 0)
         case .chargePort:
             return Pose(
-                yaw: -.pi / 2 + (isCharging ? 0.45 : 0.15), focus: ChargePort.position,
-                halfWidth: isCharging ? 0.62 : 0.36, halfHeight: 0.36, depth: 0.1)
+                yaw: -.pi / 2 + (isPluggedIn ? 0.45 : 0.15), focus: ChargePort.position,
+                halfWidth: isPluggedIn ? 0.62 : 0.36, halfHeight: 0.36, depth: 0.1)
         }
     }
 }
@@ -65,10 +65,10 @@ struct Pose {
     var steering: Float = 0
 
     /// The three-quarter view shown at launch and while dragging: the nose to the right, from the
-    /// passenger's side, low and far away through a long lens. While the car charges it takes in the
-    /// charger too.
-    static func threeQuarter(yaw: Float = 0.304, size: SIMD3<Float>, isCharging: Bool = false) -> Pose {
-        let extra: Float = isCharging ? 0.6 : 0
+    /// passenger's side, low and far away through a long lens. It takes in the charger too, if that
+    /// is there.
+    static func threeQuarter(yaw: Float = 0.304, size: SIMD3<Float>, hasCharger: Bool = false) -> Pose {
+        let extra: Float = hasCharger ? 0.6 : 0
         // The car takes up more room the more it is seen from the side.
         let halfWidth = max(abs(sin(yaw)) * size.z / 2 + abs(cos(yaw)) * size.x / 2 + 0.25, 1.9)
         return Pose(

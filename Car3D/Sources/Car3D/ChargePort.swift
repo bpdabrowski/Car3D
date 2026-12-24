@@ -62,7 +62,8 @@ struct ChargePort {
     /// 0 is closed, 1 is fully open.
     func setOpen(_ amount: Float) {
         hinge.orientation = simd_quatf(angle: -amount * 1.95, axis: [0, 1, 0])
-        socket.isEnabled = amount > 0.01
+        // The inlet stands out further than the closed door, and would show through it.
+        socket.isEnabled = amount > 0.1
     }
 
     func setPaint(_ paint: any Material) {
