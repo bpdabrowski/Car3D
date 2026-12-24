@@ -4,6 +4,23 @@ import RealityKit
 import simd
 
 extension UnlitMaterial {
+    /// Made once, before anything else loads, and shared by every `CarView`. When several views appear
+    /// on screen together, RealityKit (seen in the iOS 27.3 simulator) may draw all the light in
+    /// white. This prevents it with two views, but with four it still happens at some launches.
+    @MainActor private static let glowProgramLoading = Task {
+        var descriptor = Program.Descriptor()
+        descriptor.applyPostProcessToneMap = false
+        descriptor.blendMode = .alpha
+        return await Program(descriptor: descriptor)
+    }
+    @MainActor private static var glowProgram: Program?
+
+    /// Must finish before the first call to `glow`.
+    @MainActor
+    static func prepareGlow() async {
+        glowProgram = await glowProgramLoading.value
+    }
+
     /// For painted-on light. Images use the full range of alpha and `strength` turns them down,
     /// which avoids grainy steps in the faint parts. `overEverything` is for glare, which spills
     /// over whatever is around its source. Pass `opacity` as a grey image if `image` has no alpha.
@@ -16,7 +33,8 @@ extension UnlitMaterial {
         sampler.sAddressMode = .repeat
         sampler.tAddressMode = .clampToEdge
 
-        var material = UnlitMaterial(applyPostProcessToneMap: false)
+        guard let glowProgram else { throw Studio.DrawingError() }
+        var material = UnlitMaterial(program: glowProgram)
         let texture = try TextureResource(image: image, options: .init(semantic: .color))
         material.color = .init(texture: .init(texture, sampler: .init(sampler)))
         if let opacity {

@@ -28,6 +28,7 @@ struct Car {
     struct MissingPart: Error { let name: String }
 
     static func load() async throws -> Car {
+        await UnlitMaterial.prepareGlow()
         // The file says it is only 4.7 cm long, so scale it to the length of the real car.
         let entity = Entity.standing(try await Entity(named: "MachE", in: .module), extent: 4.743, along: 2)
         let size = entity.visualBounds(relativeTo: entity).extents
